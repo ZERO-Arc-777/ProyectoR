@@ -71,7 +71,7 @@
         width: 66px;
         height: 66px;
         border-radius: 18px;
-        background: rgba(253, 126, 20, 0.15); 
+        background: rgba(253, 126, 20, 0.15);
         color: #fd7e14;
         display: grid;
         place-items: center;
@@ -159,30 +159,29 @@
 
             <hr class="border-secondary mb-4">
 
-            <nav class="d-grid gap-2"
-                 aria-label="Menú del docente">
+            <nav class="d-grid gap-2" aria-label="Menú del docente">
 
-                <a href="{{ route('docente.dashboard') }}"
-                   class="docente-nav active"
-                   aria-current="page">
+                <a href="{{ route('docente.dashboard') }}" class="docente-nav active" aria-current="page">
                     <i class="bi bi-grid-1x2-fill"></i>
                     Inicio
                 </a>
 
-                <a href="{{ route('docente.materias') }}"
-   class="docente-nav">
+                <a href="{{ route('docente.materias') }}" class="docente-nav">
                     <i class="bi bi-journal-bookmark-fill"></i>
                     Mis Materias
                 </a>
 
-                <a href="{{ route('docente.grupos') }}"
-   class="docente-nav">
+                <a href="{{ route('docente.horario') }}" class="docente-nav">
+                    <i class="bi bi-calendar3-week-fill"></i>
+                    Mi Horario
+                </a>
+
+                <a href="{{ route('docente.grupos') }}" class="docente-nav">
                     <i class="bi bi-people-fill"></i>
                     Mis Grupos
                 </a>
 
-                <a href="{{ route('docente.perfil') }}"
-   class="docente-nav">
+                <a href="{{ route('docente.perfil') }}" class="docente-nav">
                     <i class="bi bi-person-badge-fill"></i>
                     Mi Perfil
                 </a>
@@ -218,163 +217,110 @@
         <main class="col-12 col-md-9 col-lg-10 docente-main p-4 p-lg-5">
 
             <!-- ENCABEZADO -->
-            <div class="d-flex flex-wrap justify-content-between
-                        align-items-center gap-3 mb-4">
-
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                 <div>
-                    <h2 class="fw-bold mb-1">
-                        Panel de Docente
-                    </h2>
-                    <p class="docente-muted mb-0">
-                        Sistema de Gestión Administrativa Escolar
-                    </p>
+                    <h2 class="fw-bold mb-1">Panel de Docente</h2>
+                    <p class="docente-muted mb-0">Sistema de Gestión Administrativa Escolar</p>
                 </div>
 
                 <span class="docente-status">
-                    <i class="bi bi-circle-fill me-1"
-                       style="font-size: .5rem;"></i>
+                    <i class="bi bi-circle-fill me-1" style="font-size: .5rem;"></i>
                     Módulo docente
                 </span>
             </div>
 
             <!-- BIENVENIDA -->
             <section class="docente-welcome mb-5">
-                <div class="d-flex flex-wrap align-items-center
-                            justify-content-between gap-4">
-
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-4">
                     <div>
-                        <p class="mb-2 text-white-50">
-                            Bienvenido al sistema
-                        </p>
-
-                        <h3 class="fw-bold mb-3">
-                            ¡Hola, {{ Auth::user()->nombre ?? 'Docente' }}!
-                        </h3>
-
+                        <p class="mb-2 text-white-50">Bienvenido al sistema</p>
+                        <h3 class="fw-bold mb-3">¡Hola, {{ Auth::user()->nombre ?? 'Docente' }}!</h3>
                         <p class="mb-0 text-white-50">
-                            Desde aquí podrás consultar tu información
-                            académica y acceder a las herramientas
-                            disponibles para docentes.
+                            Desde aquí podrás consultar tus materias, grupos, horario semanal
+                            y acceder a las herramientas académicas disponibles.
                         </p>
                     </div>
 
                     <div class="docente-welcome-icon">
                         <i class="bi bi-mortarboard-fill"></i>
                     </div>
-
                 </div>
             </section>
 
             <!-- ACCESOS RÁPIDOS -->
             <div class="mb-4">
-                <h4 class="fw-bold mb-1">
-                    Accesos rápidos
-                </h4>
-                <p class="docente-muted mb-0">
-                    Explora las secciones de tu panel.
-                </p>
+                <h4 class="fw-bold mb-1">Accesos rápidos</h4>
+                <p class="docente-muted mb-0">Explora las secciones de tu panel.</p>
             </div>
 
             <div class="row g-4">
 
-                <!-- MATERIAS -->
-                <div class="col-12 col-lg-4" id="mis-materias">
-                    <article class="docente-card p-4">
-
+                <div class="col-12 col-md-6 col-xl-3" id="mis-materias">
+                    <a href="{{ route('docente.materias') }}" class="docente-card p-4">
                         <div class="docente-card-icon mb-4">
                             <i class="bi bi-journal-bookmark-fill"></i>
                         </div>
-
-                        <h5 class="fw-bold mb-3">
-                            Mis Materias
-                        </h5>
-
-                        <p class="docente-muted">
-                            Consulta las materias que tienes
-                            asignadas durante el ciclo escolar.
+                        <h5 class="fw-bold mb-3">Mis Materias</h5>
+                        <p class="docente-muted small mb-0">
+                            Consulta las materias asignadas y captura calificaciones durante el ciclo escolar.
                         </p>
-
-                        <span class="docente-status">
-                            Próximamente
-                        </span>
-
-                    </article>
+                    </a>
                 </div>
 
-                <!-- GRUPOS -->
-                <div class="col-12 col-lg-4" id="mis-grupos">
-                    <article class="docente-card p-4">
-
+                <div class="col-12 col-md-6 col-xl-3" id="mis-grupos">
+                    <a href="{{ route('docente.grupos') }}" class="docente-card p-4">
                         <div class="docente-card-icon mb-4">
                             <i class="bi bi-people-fill"></i>
                         </div>
-
-                        <h5 class="fw-bold mb-3">
-                            Mis Grupos
-                        </h5>
-
-                        <p class="docente-muted">
-                            Visualiza los grupos que tienes
-                            asignados y su información académica.
+                        <h5 class="fw-bold mb-3">Mis Grupos</h5>
+                        <p class="docente-muted small mb-0">
+                            Visualiza tus grupos asignados, listas de asistencia e información académica.
                         </p>
-
-                        <span class="docente-status">
-                            Próximamente
-                        </span>
-
-                    </article>
+                    </a>
                 </div>
 
-                <!-- PERFIL -->
-                <div class="col-12 col-lg-4" id="mi-perfil">
-                    <article class="docente-card p-4">
+                <div class="col-12 col-md-6 col-xl-3" id="mi-horario">
+                    <a href="{{ route('docente.horario') }}" class="docente-card p-4">
+                        <div class="docente-card-icon mb-4">
+                            <i class="bi bi-calendar3-week-fill"></i>
+                        </div>
+                        <h5 class="fw-bold mb-3">Mi Horario</h5>
+                        <p class="docente-muted small mb-0">
+                            Revisa los días, bloques y salones de las clases que impartes en la semana.
+                        </p>
+                    </a>
+                </div>
 
+                <div class="col-12 col-md-6 col-xl-3" id="mi-perfil">
+                    <a href="{{ route('docente.perfil') }}" class="docente-card p-4">
                         <div class="docente-card-icon mb-4">
                             <i class="bi bi-person-vcard-fill"></i>
                         </div>
-
-                        <h5 class="fw-bold mb-3">
-                            Mi Perfil
-                        </h5>
-
-                        <p class="docente-muted">
-                            Consulta tu información personal
-                            registrada en el sistema escolar.
+                        <h5 class="fw-bold mb-3">Mi Perfil</h5>
+                        <p class="docente-muted small mb-0">
+                            Consulta tu información personal registrada en el sistema escolar.
                         </p>
-
-                        <span class="docente-status">
-                            Próximamente
-                        </span>
-
-                    </article>
+                    </a>
                 </div>
 
             </div>
 
             <!-- INFORMACIÓN GENERAL -->
             <section class="docente-info p-4 mt-5">
-
                 <div class="d-flex align-items-start gap-3">
                     <div class="docente-card-icon flex-shrink-0">
                         <i class="bi bi-info-circle-fill"></i>
                     </div>
 
                     <div>
-                        <h5 class="fw-bold mb-2">
-                            Información del módulo
-                        </h5>
-
+                        <h5 class="fw-bold mb-2">Información del módulo</h5>
                         <p class="docente-muted mb-0">
-                            Este espacio está diseñado para facilitar
-                            la consulta de materias, grupos y datos
-                            personales de los docentes de la
+                            Este espacio está diseñado para facilitar la consulta de materias, grupos,
+                            horario semanal y datos personales de los docentes de la
                             Escuela Preparatoria Número 5 del Estado.
-                            Las funciones académicas se habilitarán
-                            conforme avancemos en su desarrollo.
                         </p>
                     </div>
                 </div>
-
             </section>
 
         </main>

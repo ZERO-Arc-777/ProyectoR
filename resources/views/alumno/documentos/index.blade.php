@@ -138,17 +138,29 @@
             </div>
             <hr class="border-secondary mb-4">
             <nav class="d-grid gap-2" aria-label="Menú del alumno">
-                <a href="{{ route('alumno.dashboard') }}" class="alumno-nav">
-                    <i class="bi bi-grid-1x2-fill"></i> Inicio
+                <a href="{{ Route::has('alumno.dashboard') ? route('alumno.dashboard') : url('/alumno') }}" class="alumno-nav">
+                    <i class="bi bi-grid-1x2-fill"></i>
+                    Inicio
                 </a>
+
                 <a href="{{ route('alumno.materias') }}" class="alumno-nav">
-                    <i class="bi bi-journal-bookmark-fill"></i> Materias
+                    <i class="bi bi-journal-bookmark-fill"></i>
+                    Mis Calificaciones
                 </a>
+
+                <a href="{{ route('alumno.horario') }}" class="alumno-nav">
+                    <i class="bi bi-calendar3-week-fill"></i>
+                    Mi Horario
+                </a>
+
                 <a href="{{ route('alumno.documentos') }}" class="alumno-nav active" aria-current="page">
-                    <i class="bi bi-folder-fill"></i> Mi Expediente
+                    <i class="bi bi-folder-fill"></i>
+                    Mi Expediente
                 </a>
+
                 <a href="{{ route('alumno.solicitudes') }}" class="alumno-nav">
-                    <i class="bi bi-cash-coin"></i> Trámites y Pagos
+                    <i class="bi bi-cash-coin"></i>
+                    Solicitudes
                 </a>
                 <hr class="border-secondary my-3">
 

@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\PasswordResetController;
 
 // ==========================================
 // CONTROLADORES DE ADMINISTRACIÓN
@@ -14,6 +15,8 @@ use App\Http\Controllers\Admin\MateriaController;
 use App\Http\Controllers\Admin\PagoController;
 use App\Http\Controllers\Admin\ExpedienteController;
 use App\Http\Controllers\Admin\PeriodoController;
+use App\Http\Controllers\Admin\AspiranteController as AdminAspiranteController;
+use App\Http\Controllers\Admin\HorarioController as AdminHorarioController;
 
 // ==========================================
 // CONTROLADORES DE ALUMNOS
@@ -22,6 +25,7 @@ use App\Http\Controllers\Admin\PeriodoController;
 use App\Http\Controllers\Alumno\DocumentoController;
 use App\Http\Controllers\Alumno\MateriaAController;
 use App\Http\Controllers\Alumno\SolicitudController as AlumnoSolicitudController;
+use App\Http\Controllers\Alumno\HorarioAController as AlumnoHorarioController;
 
 // ==========================================
 // CONTROLADORES DE DOCENTES
@@ -31,6 +35,13 @@ use App\Http\Controllers\Docente\MateriaDController;
 use App\Http\Controllers\Docente\GrupoController;
 use App\Http\Controllers\Docente\PerfilController;
 use App\Http\Controllers\Docente\ListaAsistenciaController;
+use App\Http\Controllers\Docente\HorarioDController as DocenteHorarioController;
+
+// ==========================================
+// CONTROLADORES DE ASPIRANTES
+// ==========================================
+
+use App\Http\Controllers\Aspirante\AspiranteController;
 
 // ==========================================
 // CONTROLADOR DE DOCUMENTOS PRIVADOS
@@ -38,24 +49,82 @@ use App\Http\Controllers\Docente\ListaAsistenciaController;
 
 use App\Http\Controllers\DocumentoPrivadoController;
 
-
 /*
 |--------------------------------------------------------------------------
 | RUTAS PÚBLICAS
 |--------------------------------------------------------------------------
 */
 
-// Pantalla principal para seleccionar el rol.
+// Pantalla principal para seleccionar el rol (cierra sesión activa por seguridad).
 Route::get('/', [AuthController::class, 'mostrarRoles'])
+    ->middleware('nocache')
     ->name('roles');
 
-// Formulario de inicio de sesión.
-Route::get('/login', [AuthController::class, 'mostrarLogin'])
+// Formulario de inicio de sesión separado por rol (/login/admin, /login/docente, /login/alumno).
+Route::get('/login/{rol?}', [AuthController::class, 'mostrarLogin'])
+    ->whereIn('rol', ['admin', 'docente', 'alumno'])
+    ->middleware('nocache')
     ->name('login');
 
-// Procesar el inicio de sesión.
-Route::post('/login', [AuthController::class, 'iniciarSesion'])
+// Procesar el inicio de sesión validando estado ACTIVO y coincidencia de rol.
+Route::post('/login/{rol?}', [AuthController::class, 'iniciarSesion'])
+    ->whereIn('rol', ['admin', 'docente', 'alumno'])
+    ->middleware('nocache')
     ->name('login.post');
+
+// RECUPERACIÓN DE CONTRASEÑA (ADMIN, DOCENTE Y ALUMNO)
+Route::get('/recuperar-contrasena/{rol?}', [PasswordResetController::class, 'mostrarFormularioSolicitud'])
+    ->whereIn('rol', ['admin', 'docente', 'alumno'])
+    ->middleware('nocache')
+    ->name('password.request');
+
+Route::post('/recuperar-contrasena', [PasswordResetController::class, 'enviarEnlace'])
+    ->middleware(['nocache', 'throttle:5,15'])
+    ->name('password.email');
+
+Route::get('/restablecer-contrasena/{token}', [PasswordResetController::class, 'mostrarFormularioRestablecer'])
+    ->middleware('nocache')
+    ->name('password.reset');
+
+Route::post('/restablecer-contrasena', [PasswordResetController::class, 'actualizarContrasena'])
+    ->middleware(['nocache', 'throttle:10,15'])
+    ->name('password.update');
+
+    
+/*
+|--------------------------------------------------------------------------
+| PORTAL PÚBLICO PARA ASPIRANTES
+|--------------------------------------------------------------------------
+*/
+
+Route::prefix('aspirante')->group(function () {
+    Route::get('/', [AspiranteController::class, 'portal'])
+        ->name('aspirante.portal');
+
+    Route::get('/registro', [AspiranteController::class, 'create'])
+        ->name('aspirante.registro');
+
+    Route::post('/registro', [AspiranteController::class, 'store'])
+        ->middleware('throttle:5,15')
+        ->name('aspirante.store');
+
+    Route::get('/consultar', [AspiranteController::class, 'mostrarConsulta'])
+        ->name('aspirante.consultar');
+
+    Route::post('/consultar', [AspiranteController::class, 'buscarEstatus'])
+        ->middleware('throttle:15,5')
+        ->name('aspirante.consultar.buscar');
+
+    Route::get('/seguimiento/{token}', [AspiranteController::class, 'seguimiento'])
+        ->name('aspirante.seguimiento');
+
+    Route::post('/seguimiento/{token}/comprobante', [AspiranteController::class, 'subirComprobante'])
+        ->middleware('throttle:10,10')
+        ->name('aspirante.comprobante.subir');
+
+    Route::get('/seguimiento/{token}/ficha-pdf', [AspiranteController::class, 'descargarFichaPdf'])
+        ->name('aspirante.ficha.pdf');
+});
 
 
 /*
@@ -75,7 +144,7 @@ Route::post('/logout', [AuthController::class, 'cerrarSesion'])
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:1'])
+Route::middleware(['auth', 'role:1', 'nocache'])
     ->prefix('admin')
     ->group(function () {
 
@@ -83,6 +152,33 @@ Route::middleware(['auth', 'role:1'])
         Route::get('/', function () {
             return view('admin.dashboard');
         })->name('admin.dashboard');
+
+        // ASPIRANTES
+        Route::get('/aspirantes', [AdminAspiranteController::class, 'index'])
+            ->name('admin.aspirantes');
+
+        Route::post('/aspirantes/convocatoria', [AdminAspiranteController::class, 'toggleConvocatoria'])
+            ->name('admin.aspirantes.convocatoria');
+
+        Route::get('/aspirantes/{id_aspirante}/comprobante', [AdminAspiranteController::class, 'verComprobante'])
+            ->whereNumber('id_aspirante')
+            ->name('admin.aspirantes.comprobante');
+
+        Route::post('/aspirantes/{id_aspirante}/rechazar-comprobante', [AdminAspiranteController::class, 'rechazarComprobante'])
+            ->whereNumber('id_aspirante')
+            ->name('admin.aspirantes.rechazar');
+
+        Route::post('/aspirantes/{id_aspirante}/inscribir', [AdminAspiranteController::class, 'inscribir'])
+            ->whereNumber('id_aspirante')
+            ->name('admin.aspirantes.inscribir');
+
+        Route::post('/aspirantes/{id_aspirante}/revisar-alerta', [AdminAspiranteController::class, 'marcarAlertaRevisada'])
+            ->whereNumber('id_aspirante')
+            ->name('admin.aspirantes.alerta.revisada');
+
+        Route::delete('/aspirantes/{id_aspirante}', [AdminAspiranteController::class, 'destroy'])
+            ->whereNumber('id_aspirante')
+            ->name('admin.aspirantes.destroy');
 
         // USUARIOS
         Route::get('/usuarios', [UsuarioController::class, 'index'])
@@ -164,6 +260,21 @@ Route::middleware(['auth', 'role:1'])
         Route::put('/materias/{id}', [MateriaController::class, 'update'])
             ->name('admin.materias.update');
 
+        // HORARIOS
+        Route::get('/horarios', [AdminHorarioController::class, 'index'])
+            ->name('admin.horarios');
+
+        Route::post('/horarios', [AdminHorarioController::class, 'store'])
+            ->name('admin.horarios.store');
+
+        Route::put('/horarios/{id_horario}', [AdminHorarioController::class, 'update'])
+            ->whereNumber('id_horario')
+            ->name('admin.horarios.update');
+
+        Route::delete('/horarios/{id_horario}', [AdminHorarioController::class, 'destroy'])
+            ->whereNumber('id_horario')
+            ->name('admin.horarios.destroy');
+
         // PAGOS
         Route::get('/pagos', [PagoController::class, 'index'])
             ->name('admin.pagos');
@@ -216,7 +327,7 @@ Route::middleware(['auth', 'role:1'])
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:3'])
+Route::middleware(['auth', 'role:3', 'nocache'])
     ->prefix('alumno')
     ->group(function () {
 
@@ -235,6 +346,13 @@ Route::middleware(['auth', 'role:3'])
         Route::get('/materias/{id_materia}', [MateriaAController::class, 'detalle'])
             ->whereNumber('id_materia')
             ->name('alumno.materias.detalle');
+
+        // HORARIO SEMANAL
+        Route::get('/horario', [AlumnoHorarioController::class, 'index'])
+            ->name('alumno.horario');
+
+        Route::get('/horario/pdf', [AlumnoHorarioController::class, 'descargarHorario'])
+            ->name('alumno.horario.pdf');
 
         // SOLICITUDES
         Route::get(
@@ -275,7 +393,7 @@ Route::get(
     '/documentos/{id_documento}/ver',
     [DocumentoPrivadoController::class, 'ver']
 )
-    ->middleware('auth')
+    ->middleware(['auth', 'nocache'])
     ->whereNumber('id_documento')
     ->name('documentos.ver');
 
@@ -286,7 +404,7 @@ Route::get(
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'role:2'])
+Route::middleware(['auth', 'role:2', 'nocache'])
     ->prefix('docente')
     ->group(function () {
 
@@ -310,6 +428,10 @@ Route::middleware(['auth', 'role:2'])
             '/materias/{asignacion}/calificar',
             [MateriaDController::class, 'guardarCalificaciones']
         )->name('docente.materias.guardar');
+
+        // HORARIO SEMANAL
+        Route::get('/horario', [DocenteHorarioController::class, 'index'])
+            ->name('docente.horario');
 
         // GRUPOS ASIGNADOS
         Route::get(

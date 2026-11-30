@@ -151,7 +151,12 @@
 
                 <a href="{{ route('alumno.materias') }}" class="alumno-nav">
                     <i class="bi bi-journal-bookmark-fill"></i>
-                    Materias
+                    Mis Calificaciones
+                </a>
+
+                <a href="{{ route('alumno.horario') }}" class="alumno-nav">
+                    <i class="bi bi-calendar3-week-fill"></i> 
+                    Mi Horario
                 </a>
 
                 <a href="{{ route('alumno.documentos') }}" class="alumno-nav">
@@ -161,7 +166,7 @@
 
                 <a href="{{ route('alumno.solicitudes') }}" class="alumno-nav">
                     <i class="bi bi-cash-coin"></i>
-                    Trámites y Pagos
+                    Solicitudes
                 </a>
 
                 <hr class="border-secondary my-3">

@@ -6,6 +6,7 @@ use App\Models\AsignacionAcademica;
 use App\Models\Calificacion;
 use App\Models\Configuracion;
 use App\Models\Docente;
+use App\Models\Horario;
 use App\Models\Materia;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -157,14 +158,21 @@ class DocenteController
         ];
     }
 
-    /**
-     * Valida las asignaciones solicitadas y devuelve el mapa normalizado ["id_materia|grupo" => ['id_materia', 'grupo']].
-     */
     private function validarYPrepararAsignaciones(array $datos, string $periodoActual, ?int $idDocenteActual = null): array
     {
         $materias = $datos['materias'] ?? [];
         $grupos = $datos['grupos'] ?? [];
         $combinaciones = [];
+
+        $idsMaterias = collect($materias)
+            ->filter(fn ($id) => $id !== null && $id !== '')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $catalogoMaterias = $idsMaterias->isNotEmpty()
+            ? Materia::whereIn('id_materia', $idsMaterias)->get()->keyBy('id_materia')
+            : collect();
 
         foreach ($materias as $indice => $idMateria) {
             if ($idMateria === null || $idMateria === '') {
@@ -183,6 +191,16 @@ class DocenteController
             if (!in_array($grupo, self::GRUPOS_PERMITIDOS, true)) {
                 throw ValidationException::withMessages([
                     "grupos.$indice" => 'El grupo seleccionado no es válido. Solo se permiten los grupos A o B.',
+                ]);
+            }
+
+            // Verificar compatibilidad entre el área de la materia y el grupo seleccionado
+            $materiaObj = $catalogoMaterias->get($idMateriaInt);
+            if ($materiaObj && !$materiaObj->esCompatibleConGrupo($grupo)) {
+                $gruposPermitidos = implode(' o ', $materiaObj->gruposCompatibles());
+
+                throw ValidationException::withMessages([
+                    "grupos.$indice" => "La materia {$materiaObj->nombre} ({$materiaObj->semestre}° semestre) pertenece al área {$materiaObj->etiqueta_area} y solo puede asignarse al Grupo {$gruposPermitidos}.",
                 ]);
             }
 
@@ -408,17 +426,44 @@ class DocenteController
         }
 
         $nuevoDocente = Docente::findOrFail($datos['nuevo_id_docente']);
+        $nombreNuevo = trim("{$nuevoDocente->nombres} {$nuevoDocente->apellido_paterno} {$nuevoDocente->apellido_materno}");
 
-        // Al conservar el mismo id_asignacion, el nuevo docente hereda todas las calificaciones ya capturadas.
+        // Validar que el horario heredado de esta asignación no choque con el horario del docente sustituto.
+        $bloquesAsignacion = Horario::where('id_asignacion', $asignacion->id_asignacion)->get();
+
+        foreach ($bloquesAsignacion as $bloqueHerencia) {
+            $choque = Horario::with('asignacion.materia')
+                ->where('dia_semana', $bloqueHerencia->dia_semana)
+                ->where('bloque', $bloqueHerencia->bloque)
+                ->where('id_asignacion', '!=', $asignacion->id_asignacion)
+                ->whereHas('asignacion', function ($q) use ($periodoActual, $nuevoDocente) {
+                    $q->where('periodo', $periodoActual)
+                        ->where('id_docente', $nuevoDocente->id_docente);
+                })
+                ->first();
+
+            if ($choque) {
+                $dia = Horario::DIAS[$bloqueHerencia->dia_semana] ?? 'el día seleccionado';
+                $hora = Horario::BLOQUES[$bloqueHerencia->bloque]['etiqueta'] ?? '';
+                $otraMateria = $choque->asignacion?->materia?->nombre ?? 'otra materia';
+                $otroSemestre = $choque->asignacion?->materia?->semestre ?? '?';
+                $otroGrupo = $choque->asignacion?->grupo ?? '?';
+
+                return back()->withErrors([
+                    'sustitucion' => "No se puede transferir esta materia a {$nombreNuevo} porque ya imparte «{$otraMateria}» en {$otroSemestre}° {$otroGrupo} el {$dia} ({$hora}). Ajusta primero el horario en el módulo Horarios.",
+                ]);
+            }
+        }
+
+        // Al conservar el mismo id_asignacion, el nuevo docente hereda todas las calificaciones y el horario.
         $asignacion->id_docente = $nuevoDocente->id_docente;
         $asignacion->save();
 
         $nombreMateria = $asignacion->materia?->nombre ?? "Materia #{$asignacion->id_materia}";
-        $nombreNuevo = trim("{$nuevoDocente->nombres} {$nuevoDocente->apellido_paterno} {$nuevoDocente->apellido_materno}");
 
         return back()->with(
             'success',
-            "La materia {$nombreMateria} (Grupo {$asignacion->grupo}) fue transferida a {$nombreNuevo} conservando sus calificaciones registradas."
+            "La materia {$nombreMateria} (Grupo {$asignacion->grupo}) fue transferida a {$nombreNuevo} conservando sus calificaciones y horario registrados."
         );
     }
 

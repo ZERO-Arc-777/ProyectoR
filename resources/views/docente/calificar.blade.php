@@ -33,6 +33,12 @@
         border-right: 1px solid #343a40;
     }
 
+    .calificaciones-sidebar-title {
+        font-weight: 800;
+        letter-spacing: 1.2px;
+        color: #ffffff;
+    }
+
     .calificaciones-nav {
         display: flex;
         align-items: center;
@@ -41,7 +47,7 @@
         border-radius: 12px;
         color: #adb5bd;
         text-decoration: none;
-        transition: .2s;
+        transition: background .2s, color .2s;
     }
 
     .calificaciones-nav:hover {
@@ -55,8 +61,28 @@
         font-weight: 600;
     }
 
+    .calificaciones-nav i {
+        font-size: 1.15rem;
+    }
+
     .calificaciones-muted {
         color: #6c757d;
+    }
+
+    .calificaciones-logout {
+        color: #ffb3b9;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        white-space: nowrap;
+    }
+
+    .calificaciones-logout:hover {
+        color: #ffffff;
+        background: rgba(220, 53, 69, .22);
     }
 
     .calificaciones-table-card {
@@ -179,9 +205,12 @@
 
         <!-- MENÚ LATERAL -->
         <aside class="col-12 col-md-3 col-lg-2 calificaciones-sidebar p-4">
+
             <div class="text-center mb-4">
-                <i class="bi bi-mortarboard-fill fs-2 text-white"></i>
-                <h5 class="fw-bold mt-2 mb-1 text-white">
+                <div class="mb-2">
+                    <i class="bi bi-mortarboard-fill fs-2 text-white"></i>
+                </div>
+                <h5 class="calificaciones-sidebar-title mb-1">
                     PANEL DOCENTE
                 </h5>
                 <small class="calificaciones-muted">
@@ -189,32 +218,49 @@
                 </small>
             </div>
 
-            <hr class="border-secondary my-4">
+            <hr class="border-secondary mb-4">
 
             <nav class="d-grid gap-2" aria-label="Menú del docente">
+
                 <a href="{{ route('docente.dashboard') }}" class="calificaciones-nav">
-                    <i class="bi bi-grid-1x2-fill"></i> Inicio
+                    <i class="bi bi-grid-1x2-fill"></i>
+                    Inicio
                 </a>
-                <a href="{{ route('docente.materias') }}" class="calificaciones-nav active">
-                    <i class="bi bi-journal-bookmark-fill"></i> Mis Materias
+
+                <a href="{{ route('docente.materias') }}" class="calificaciones-nav active" aria-current="page">
+                    <i class="bi bi-journal-bookmark-fill"></i>
+                    Mis Materias
                 </a>
+
+                <a href="{{ route('docente.horario') }}" class="calificaciones-nav">
+                    <i class="bi bi-calendar3-week-fill"></i>
+                    Mi Horario
+                </a>
+
                 <a href="{{ route('docente.grupos') }}" class="calificaciones-nav">
-                    <i class="bi bi-people-fill"></i> Mis Grupos
+                    <i class="bi bi-people-fill"></i>
+                    Mis Grupos
                 </a>
+
                 <a href="{{ route('docente.perfil') }}" class="calificaciones-nav">
-                    <i class="bi bi-person-badge-fill"></i> Mi Perfil
+                    <i class="bi bi-person-badge-fill"></i>
+                    Mi Perfil
                 </a>
+
                 <hr class="border-secondary my-3">
+
+                <!-- CERRAR SESIÓN SEGURO -->
                 <form action="{{ route('logout.seguro') }}" method="POST" class="m-0">
                     @csrf
-                    <button type="submit"
-                            class="calificaciones-nav text-danger"
-                            style="background: none; border: none; cursor: pointer; width: 100%; text-align: left; font: inherit; display: flex; align-items: center; gap: 12px; white-space: nowrap;">
+
+                    <button type="submit" class="calificaciones-nav calificaciones-logout">
                         <i class="bi bi-box-arrow-right"></i>
                         <span>Cerrar sesión</span>
                     </button>
                 </form>
+
             </nav>
+
         </aside>
 
         <!-- CONTENIDO PRINCIPAL -->

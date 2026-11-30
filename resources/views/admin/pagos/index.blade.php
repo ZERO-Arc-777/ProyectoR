@@ -11,10 +11,27 @@
 
 @section('contenido')
 
+@php
+    $hoy = now()->toDateString();
+    $hace7Dias = now()->subDays(6)->toDateString();
+    $inicioMes = now()->startOfMonth()->toDateString();
+    $finMes = now()->endOfMonth()->toDateString();
+    $inicioMesAnt = now()->subMonthNoOverflow()->startOfMonth()->toDateString();
+    $finMesAnt = now()->subMonthNoOverflow()->endOfMonth()->toDateString();
+
+    $hayFiltroFechas = ($fechaInicio !== '' || $fechaFin !== '');
+    $paramsBase = array_filter([
+        'buscar'       => $buscar !== '' ? $buscar : null,
+        'tipo_fecha'   => $tipoFecha,
+        'fecha_inicio' => $fechaInicio !== '' ? $fechaInicio : null,
+        'fecha_fin'    => $fechaFin !== '' ? $fechaFin : null,
+    ], fn ($v) => $v !== null);
+@endphp
+
 <style>
     .admin-panel {
         min-height: 100vh;
-        background-color: #f4f6f9; 
+        background-color: #f4f6f9;
     }
 
     .admin-sidebar {
@@ -63,8 +80,8 @@
         color: #ffffff;
     }
 
-    .admin-nav-sub.active { 
-        color: #198754; 
+    .admin-nav-sub.active {
+        color: #198754;
         font-weight: bold;
     }
 
@@ -77,7 +94,7 @@
     }
 
     .admin-muted { color: #6c757d; }
-    
+
     .admin-logout { color: #ffb3b9; }
     .admin-logout:hover { color: #ffffff; background: rgba(220, 53, 69, .22); }
 </style>
@@ -103,6 +120,10 @@
                     <i class="bi bi-grid-1x2-fill"></i> Inicio
                 </a>
 
+                <a href="{{ route('admin.aspirantes') }}" class="admin-nav">
+                    <i class="bi bi-person-plus-fill"></i> Aspirantes
+                </a>
+
                 <a href="{{ route('admin.usuarios') }}" class="admin-nav">
                     <i class="bi bi-people-fill"></i> Usuarios
                 </a>
@@ -119,16 +140,20 @@
                     <i class="bi bi-journal-text"></i> Materias
                 </a>
 
+                <a href="{{ route('admin.horarios') }}" class="admin-nav">
+                    <i class="bi bi-calendar3-week-fill"></i> Horarios
+                </a>
+
                 <a href="{{ route('admin.periodo.index') }}" class="admin-nav">
                     <i class="bi bi-calendar-range-fill"></i> Periodo Escolar
                 </a>
-                
+
                 <a href="{{ route('admin.pagos') }}" class="admin-nav active" aria-current="page">
                     <i class="bi bi-cash-coin"></i> Pagos
                 </a>
 
                 <div class="mt-2 mb-1 ps-3 text-white-50 small fw-bold" style="letter-spacing: 0.5px;">REVISIONES</div>
-                
+
                 <a href="{{ route('admin.revision.inscripciones') }}" class="admin-nav-sub">
                     <i class="bi bi-arrow-return-right me-1"></i> Inscripciones
                 </a>
@@ -170,7 +195,7 @@
             <!-- ENCABEZADO -->
             <div class="mb-4">
                 <h2 class="fw-bold mb-1 text-dark">Seguimiento de Pagos</h2>
-                <p class="admin-muted mb-0">Gestiona las solicitudes de pago de los estudiantes.</p>
+                <p class="admin-muted mb-0">Gestiona las solicitudes de pago y consulta el historial por fechas.</p>
             </div>
 
             @if(session('success'))
@@ -201,7 +226,7 @@
             @endif
 
             <!-- BARRA DE ACCIONES EN UNA MISMA LÍNEA -->
-            <div class="d-flex flex-wrap flex-xl-nowrap justify-content-between align-items-center mb-4 gap-3">
+            <div class="d-flex flex-wrap flex-xl-nowrap justify-content-between align-items-center mb-3 gap-3">
                 <a href="{{ route('admin.pagos.catalogo') }}"
                    class="btn btn-dark fw-bold px-3 py-2 shadow-sm text-nowrap">
                     <i class="bi bi-card-list me-2"></i> Editar Catálogo de Pagos
@@ -209,37 +234,54 @@
 
                 <ul class="nav nav-pills flex-nowrap bg-white p-1 rounded-3 shadow-sm border border-secondary">
                     <li class="nav-item">
-                        <a class="nav-link px-3 text-nowrap {{ $estadoFiltro == 'PENDIENTE' ? 'active fw-bold' : 'text-dark' }}" 
+                        <a class="nav-link px-3 text-nowrap {{ $estadoFiltro == 'PENDIENTE' ? 'active fw-bold' : 'text-dark' }}"
                            style="{{ $estadoFiltro == 'PENDIENTE' ? 'background-color: #212529; color: white;' : '' }}"
-                           href="{{ route('admin.pagos', ['estado' => 'PENDIENTE']) }}">
+                           href="{{ route('admin.pagos', array_merge($paramsBase, ['estado' => 'PENDIENTE', 'tipo_fecha' => 'created_at'])) }}">
                             <i class="bi bi-clock-history me-1"></i> Pendientes
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link px-3 text-nowrap {{ $estadoFiltro == 'PAGADA' ? 'active fw-bold' : 'text-dark' }}" 
+                        <a class="nav-link px-3 text-nowrap {{ $estadoFiltro == 'PAGADA' ? 'active fw-bold' : 'text-dark' }}"
                            style="{{ $estadoFiltro == 'PAGADA' ? 'background-color: #198754; color: white;' : '' }}"
-                           href="{{ route('admin.pagos', ['estado' => 'PAGADA']) }}">
+                           href="{{ route('admin.pagos', array_merge($paramsBase, ['estado' => 'PAGADA'])) }}">
                             <i class="bi bi-check-circle me-1"></i> Pagadas
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link px-3 text-nowrap {{ $estadoFiltro == 'CANCELADA' ? 'active fw-bold' : 'text-dark' }}" 
+                        <a class="nav-link px-3 text-nowrap {{ $estadoFiltro == 'CANCELADA' ? 'active fw-bold' : 'text-dark' }}"
                            style="{{ $estadoFiltro == 'CANCELADA' ? 'background-color: #dc3545; color: white;' : '' }}"
-                           href="{{ route('admin.pagos', ['estado' => 'CANCELADA']) }}">
+                           href="{{ route('admin.pagos', array_merge($paramsBase, ['estado' => 'CANCELADA', 'tipo_fecha' => 'created_at'])) }}">
                             <i class="bi bi-x-circle me-1"></i> Canceladas
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 text-nowrap {{ $estadoFiltro == 'TODAS' ? 'active fw-bold' : 'text-dark' }}"
+                           style="{{ $estadoFiltro == 'TODAS' ? 'background-color: #495057; color: white;' : '' }}"
+                           href="{{ route('admin.pagos', array_merge($paramsBase, ['estado' => 'TODAS'])) }}">
+                            <i class="bi bi-list-ul me-1"></i> Todas
                         </a>
                     </li>
                 </ul>
 
                 <form action="{{ route('admin.pagos') }}" method="GET" class="d-flex flex-grow-1" style="max-width: 340px; min-width: 240px;">
                     <input type="hidden" name="estado" value="{{ $estadoFiltro }}">
+                    <input type="hidden" name="tipo_fecha" value="{{ $tipoFecha }}">
+                    @if($fechaInicio !== '')
+                        <input type="hidden" name="fecha_inicio" value="{{ $fechaInicio }}">
+                    @endif
+                    @if($fechaFin !== '')
+                        <input type="hidden" name="fecha_fin" value="{{ $fechaFin }}">
+                    @endif
+
                     <div class="input-group shadow-sm">
                         <input type="text" name="buscar" class="form-control border-0" placeholder="Buscar folio, matrícula o nombre..." value="{{ $buscar ?? '' }}">
                         <button type="submit" class="btn text-white fw-bold px-3" style="background-color: #198754;">
                             <i class="bi bi-search"></i>
                         </button>
-                        @if(request('buscar'))
-                            <a href="{{ route('admin.pagos', ['estado' => $estadoFiltro]) }}" class="btn btn-secondary px-3 text-white" title="Limpiar búsqueda">
+                        @if($buscar !== '')
+                            <a href="{{ route('admin.pagos', array_merge($paramsBase, ['estado' => $estadoFiltro, 'buscar' => null])) }}"
+                               class="btn btn-secondary px-3 text-white"
+                               title="Limpiar búsqueda">
                                 <i class="bi bi-x-lg"></i>
                             </a>
                         @endif
@@ -247,8 +289,122 @@
                 </form>
             </div>
 
+            <!-- HISTORIAL POR FECHAS Y RESUMEN -->
+            <div class="bg-white rounded-3 border border-secondary shadow-sm p-3 mb-4">
+                <form action="{{ route('admin.pagos') }}" method="GET" class="row g-2 align-items-end">
+                    <input type="hidden" name="estado" value="{{ $estadoFiltro }}">
+                    @if($buscar !== '')
+                        <input type="hidden" name="buscar" value="{{ $buscar }}">
+                    @endif
+
+                    <div class="col-12 col-sm-6 col-lg-3">
+                        <label for="tipo_fecha" class="form-label small fw-bold text-muted mb-1">
+                            <i class="bi bi-funnel me-1"></i> Filtrar por
+                        </label>
+                        <select name="tipo_fecha" id="tipo_fecha" class="form-select form-select-sm fw-semibold">
+                            <option value="created_at" {{ $tipoFecha === 'created_at' ? 'selected' : '' }}>
+                                Fecha de solicitud
+                            </option>
+                            @if(in_array($estadoFiltro, ['PAGADA', 'TODAS'], true))
+                                <option value="fecha_pago" {{ $tipoFecha === 'fecha_pago' ? 'selected' : '' }}>
+                                    Fecha de pago
+                                </option>
+                            @endif
+                        </select>
+                    </div>
+
+                    <div class="col-6 col-lg-2">
+                        <label for="fecha_inicio" class="form-label small fw-bold text-muted mb-1">Desde</label>
+                        <input type="date"
+                               id="fecha_inicio"
+                               name="fecha_inicio"
+                               value="{{ $fechaInicio }}"
+                               class="form-control form-control-sm">
+                    </div>
+
+                    <div class="col-6 col-lg-2">
+                        <label for="fecha_fin" class="form-label small fw-bold text-muted mb-1">Hasta</label>
+                        <input type="date"
+                               id="fecha_fin"
+                               name="fecha_fin"
+                               value="{{ $fechaFin }}"
+                               class="form-control form-control-sm">
+                    </div>
+
+                    <div class="col-12 col-lg-5 d-flex flex-wrap align-items-center justify-content-lg-end gap-2">
+                        <button type="submit" class="btn btn-sm btn-success fw-bold px-3">
+                            <i class="bi bi-calendar-check me-1"></i> Filtrar
+                        </button>
+
+                        @if($hayFiltroFechas || $tipoFecha !== 'created_at')
+                            <a href="{{ route('admin.pagos', array_filter(['estado' => $estadoFiltro, 'buscar' => $buscar ?: null])) }}"
+                               class="btn btn-sm btn-outline-secondary fw-semibold">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i> Limpiar fechas
+                            </a>
+                        @endif
+
+                        <div class="vr d-none d-lg-inline-block mx-1"></div>
+
+                        {{-- ATAJOS RÁPIDOS DE FECHA --}}
+                        <a href="{{ route('admin.pagos', array_filter(['estado' => $estadoFiltro, 'buscar' => $buscar ?: null, 'tipo_fecha' => $tipoFecha, 'fecha_inicio' => $hoy, 'fecha_fin' => $hoy])) }}"
+                           class="btn btn-sm {{ ($fechaInicio === $hoy && $fechaFin === $hoy) ? 'btn-dark' : 'btn-outline-dark' }}">
+                            Hoy
+                        </a>
+                        <a href="{{ route('admin.pagos', array_filter(['estado' => $estadoFiltro, 'buscar' => $buscar ?: null, 'tipo_fecha' => $tipoFecha, 'fecha_inicio' => $hace7Dias, 'fecha_fin' => $hoy])) }}"
+                           class="btn btn-sm {{ ($fechaInicio === $hace7Dias && $fechaFin === $hoy) ? 'btn-dark' : 'btn-outline-dark' }}">
+                            7 días
+                        </a>
+                        <a href="{{ route('admin.pagos', array_filter(['estado' => $estadoFiltro, 'buscar' => $buscar ?: null, 'tipo_fecha' => $tipoFecha, 'fecha_inicio' => $inicioMes, 'fecha_fin' => $finMes])) }}"
+                           class="btn btn-sm {{ ($fechaInicio === $inicioMes && $fechaFin === $finMes) ? 'btn-dark' : 'btn-outline-dark' }}">
+                            Este mes
+                        </a>
+                        <a href="{{ route('admin.pagos', array_filter(['estado' => $estadoFiltro, 'buscar' => $buscar ?: null, 'tipo_fecha' => $tipoFecha, 'fecha_inicio' => $inicioMesAnt, 'fecha_fin' => $finMesAnt])) }}"
+                           class="btn btn-sm {{ ($fechaInicio === $inicioMesAnt && $fechaFin === $finMesAnt) ? 'btn-dark' : 'btn-outline-dark' }}">
+                            Mes ant.
+                        </a>
+                    </div>
+                </form>
+
+                {{-- RESUMEN CONTABLE DEL RANGO --}}
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top small">
+                    <div class="text-muted">
+                        <i class="bi bi-receipt me-1 text-dark"></i>
+                        Mostrando <strong class="text-dark">{{ $resumen['registros'] }}</strong>
+                        {{ $resumen['registros'] === 1 ? 'solicitud' : 'solicitudes' }}
+                        @if($hayFiltroFechas)
+                            <span class="ms-1">
+                                ({{ $tipoFecha === 'fecha_pago' ? 'por fecha de pago' : 'por fecha de solicitud' }}:
+                                <strong>{{ $fechaInicio ? \Carbon\Carbon::parse($fechaInicio)->format('d/m/Y') : 'Inicio' }}</strong>
+                                a
+                                <strong>{{ $fechaFin ? \Carbon\Carbon::parse($fechaFin)->format('d/m/Y') : 'Hoy' }}</strong>)
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-3">
+                        @if($estadoFiltro === 'TODAS')
+                            <span>
+                                Recaudado:
+                                <strong class="text-success">${{ number_format($resumen['pagado'], 2) }}</strong>
+                            </span>
+                            <span>
+                                Pendiente:
+                                <strong class="text-warning">${{ number_format($resumen['pendiente'], 2) }}</strong>
+                            </span>
+                        @else
+                            <span>
+                                Total en vista ({{ strtolower($estadoFiltro) }}):
+                                <strong class="{{ $estadoFiltro === 'PAGADA' ? 'text-success' : ($estadoFiltro === 'CANCELADA' ? 'text-danger' : 'text-dark') }}">
+                                    ${{ number_format($resumen['monto'], 2) }}
+                                </strong>
+                            </span>
+                        @endif
+                    </div>
+                </div>
+            </div>
+
             <div class="card admin-card-content shadow-sm p-4">
-                
+
                 <div class="table-responsive bg-white rounded-3 border border-secondary shadow-sm">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light text-muted small">
@@ -257,6 +413,7 @@
                                 <th>MATRÍCULA</th>
                                 <th>NOMBRE DEL ALUMNO</th>
                                 <th>CONCEPTOS SOLICITADOS</th>
+                                <th>FECHAS</th>
                                 <th>TOTAL</th>
                                 <th class="text-center">ESTADO</th>
                             </tr>
@@ -265,20 +422,38 @@
                             @forelse($solicitudes as $solicitud)
                                 <tr>
                                     <td class="fw-bold text-dark ps-4">{{ $solicitud->folio }}</td>
-                                    <td class="fw-bold text-secondary">{{ $solicitud->alumno->matricula }}</td>
-                                    <td class="fw-bold text-dark">{{ $solicitud->alumno->apellido_paterno }} {{ $solicitud->alumno->apellido_materno }} {{ $solicitud->alumno->nombres }}</td>
+                                    <td class="fw-bold text-secondary">{{ $solicitud->alumno->matricula ?? 'N/D' }}</td>
+                                    <td class="fw-bold text-dark">
+                                        {{ $solicitud->alumno->apellido_paterno ?? '' }}
+                                        {{ $solicitud->alumno->apellido_materno ?? '' }}
+                                        {{ $solicitud->alumno->nombres ?? '' }}
+                                    </td>
                                     <td>
-                                        <ul class="mb-0 ps-3 list-unstyled">
+                                        <ul class="mb-0 ps-3 list-unstyled small">
                                             @foreach($solicitud->detalles as $detalle)
                                                 <li>
-                                                    <i class="bi bi-dot text-success"></i> 
-                                                    {{ $detalle->servicio->concepto ?? 'Servicio no encontrado' }} 
+                                                    <i class="bi bi-dot text-success"></i>
+                                                    {{ $detalle->servicio->concepto ?? 'Servicio no encontrado' }}
                                                     <strong class="ms-1">${{ number_format($detalle->precio_cobrado, 2) }}</strong>
                                                 </li>
                                             @endforeach
                                         </ul>
                                     </td>
-                                    <td class="fw-bold text-success fs-6">${{ number_format($solicitud->total_pagar, 2) }}</td>
+                                    <td class="small text-nowrap">
+                                        <div class="text-muted">
+                                            <i class="bi bi-calendar-plus me-1"></i>
+                                            <span class="fw-semibold text-dark">Creada:</span>
+                                            {{ $solicitud->created_at ? $solicitud->created_at->format('d/m/Y H:i') : 'N/D' }}
+                                        </div>
+                                        @if($solicitud->fecha_pago)
+                                            <div class="text-success mt-1">
+                                                <i class="bi bi-calendar-check me-1"></i>
+                                                <span class="fw-semibold">Pagada:</span>
+                                                {{ $solicitud->fecha_pago->format('d/m/Y H:i') }}
+                                            </div>
+                                        @endif
+                                    </td>
+                                    <td class="fw-bold text-success fs-6 text-nowrap">${{ number_format($solicitud->total_pagar, 2) }}</td>
                                     <td class="text-center px-3" style="width: 220px;">
                                         <form action="{{ route('admin.pagos.updateEstado', $solicitud->id_solicitud) }}" method="POST" class="d-flex align-items-center bg-light rounded-pill p-1 border">
                                             @csrf
@@ -297,9 +472,13 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="text-center py-5">
+                                    <td colspan="7" class="text-center py-5">
                                         <i class="bi bi-file-earmark-text fs-1 text-muted opacity-50 d-block mb-2"></i>
-                                        <span class="fw-bold text-muted">No hay solicitudes en estado {{ $estadoFiltro }}.</span>
+                                        <span class="fw-bold text-muted">
+                                            No hay solicitudes
+                                            {{ $estadoFiltro === 'TODAS' ? '' : 'en estado ' . $estadoFiltro }}
+                                            para los filtros seleccionados.
+                                        </span>
                                     </td>
                                 </tr>
                             @endforelse

@@ -43,6 +43,9 @@
                 <a href="{{ route('admin.dashboard') }}" class="admin-nav">
                     <i class="bi bi-grid-1x2-fill"></i> Inicio
                 </a>
+                <a href="{{ route('admin.aspirantes') }}" class="admin-nav">
+                    <i class="bi bi-person-plus-fill"></i> Aspirantes
+                </a>
                 <a href="{{ route('admin.usuarios') }}" class="admin-nav">
                     <i class="bi bi-people-fill"></i> Usuarios
                 </a>
@@ -54,6 +57,9 @@
                 </a>
                 <a href="{{ route('admin.materias') }}" class="admin-nav active" aria-current="page">
                     <i class="bi bi-journal-text"></i> Materias
+                </a>
+                <a href="{{ route('admin.horarios') }}" class="admin-nav">
+                    <i class="bi bi-calendar3-week-fill"></i> Horarios
                 </a>
                 <a href="{{ route('admin.periodo.index') }}" class="admin-nav">
                     <i class="bi bi-calendar-range-fill"></i> Periodo Escolar
@@ -138,7 +144,7 @@
                                     @enderror
                                 </div>
 
-                                <div class="col-12 mb-4 text-start">
+                                <div class="col-md-6 mb-4 text-start">
                                     <label for="semestre" class="fw-bold text-dark mb-1 ms-1">Semestre</label>
                                     <select id="semestre" name="semestre"
                                             class="form-select border-0 shadow-sm @error('semestre') is-invalid @enderror" required>
@@ -152,7 +158,38 @@
                                     @error('semestre')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
-                                    <small class="text-muted d-block mt-2">Selecciona un semestre del 1 al 6.</small>
+                                    <small class="text-muted d-block mt-2">De 1° a 4° corresponde a Tronco Común.</small>
+                                </div>
+
+                                <div class="col-md-6 mb-4 text-start">
+                                    <label for="area" class="fw-bold text-dark mb-1 ms-1">Área</label>
+
+                                    <div id="bloqueAreaTronco">
+                                        <input type="text"
+                                               class="form-control border-0 shadow-sm bg-light text-muted fw-semibold"
+                                               value="Tronco Común (1° a 4° semestre)"
+                                               readonly>
+                                        <input type="hidden" id="areaHiddenTronco" name="area" value="{{ \App\Models\Materia::AREA_TRONCO_COMUN }}">
+                                    </div>
+
+                                    <div id="bloqueAreaEspecialidad" class="d-none">
+                                        <select id="area" name="area"
+                                                class="form-select border-0 shadow-sm @error('area') is-invalid @enderror"
+                                                disabled>
+                                            @foreach(\App\Models\Materia::AREAS_ESPECIALIDAD as $claveArea => $etiquetaArea)
+                                                <option value="{{ $claveArea }}" {{ old('area', \App\Models\Materia::AREA_AMBAS_AREAS) === $claveArea ? 'selected' : '' }}>
+                                                    {{ $etiquetaArea }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        @error('area')
+                                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    <small class="text-muted d-block mt-2" id="ayudaArea">
+                                        En 5° y 6° define si la materia aplica a Ambas áreas, Sociales (A) o Físico-Matemático (B).
+                                    </small>
                                 </div>
                             </div>
 
@@ -171,4 +208,29 @@
         </main>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const selectSemestre = document.getElementById('semestre');
+        const bloqueTronco = document.getElementById('bloqueAreaTronco');
+        const inputHiddenTronco = document.getElementById('areaHiddenTronco');
+        const bloqueEspecialidad = document.getElementById('bloqueAreaEspecialidad');
+        const selectArea = document.getElementById('area');
+
+        function sincronizarArea() {
+            const sem = parseInt(selectSemestre.value, 10) || 0;
+            const esEspecialidad = sem >= 5;
+
+            bloqueTronco.classList.toggle('d-none', esEspecialidad);
+            inputHiddenTronco.disabled = esEspecialidad;
+
+            bloqueEspecialidad.classList.toggle('d-none', !esEspecialidad);
+            selectArea.disabled = !esEspecialidad;
+            selectArea.required = esEspecialidad;
+        }
+
+        selectSemestre.addEventListener('change', sincronizarArea);
+        sincronizarArea();
+    });
+</script>
 @endsection

@@ -149,6 +149,10 @@
                     <i class="bi bi-grid-1x2-fill"></i> Inicio
                 </a>
 
+                <a href="{{ route('admin.aspirantes') }}" class="admin-nav">
+                    <i class="bi bi-person-plus-fill"></i> Aspirantes
+                </a>
+
                 <a href="{{ route('admin.usuarios') }}" class="admin-nav">
                     <i class="bi bi-people-fill"></i> Usuarios
                 </a>
@@ -163,6 +167,10 @@
 
                 <a href="{{ route('admin.materias') }}" class="admin-nav">
                     <i class="bi bi-journal-text"></i> Materias
+                </a>
+
+                <a href="{{ route('admin.horarios') }}" class="admin-nav">
+                    <i class="bi bi-calendar3-week-fill"></i> Horarios
                 </a>
 
                 <a href="{{ route('admin.periodo.index') }}" class="admin-nav">
@@ -215,7 +223,7 @@
 
             <div class="mb-4">
                 <h2 class="fw-bold mb-1 text-dark">Gestión de Alumnos</h2>
-                <p class="admin-muted mb-0">Inscribe, edita y administra los registros de los estudiantes.</p>
+                <p class="admin-muted mb-0">Inscribe, edita y administra los registros y áreas de los estudiantes.</p>
             </div>
 
             @if(session('success'))
@@ -303,12 +311,21 @@
                                     <th>NOMBRE COMPLETO</th>
                                     <th>CURP</th>
                                     <th class="text-center">SEMESTRE / GRUPO</th>
+                                    <th class="text-center">ÁREA</th>
                                     <th class="text-center">ESTADO</th>
                                     <th class="text-center">ACCIONES</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @forelse($alumnos as $alumno)
+                                    @php
+                                        $areaAlumno = $alumno->area ?: \App\Models\Alumno::areaPorSemestreYGrupo((int) $alumno->semestre, (string) $alumno->grupo);
+                                        $badgeArea = match ($areaAlumno) {
+                                            \App\Models\Alumno::AREA_SOCIALES          => 'bg-primary',
+                                            \App\Models\Alumno::AREA_FISICO_MATEMATICO => 'bg-warning text-dark',
+                                            default                                    => 'bg-secondary',
+                                        };
+                                    @endphp
                                     <tr>
                                         <td class="fw-bold text-dark ps-4">{{ $alumno->matricula }}</td>
                                         <td class="fw-bold text-secondary">{{ $alumno->apellido_paterno }} {{ $alumno->apellido_materno }} {{ $alumno->nombres }}</td>
@@ -316,6 +333,11 @@
                                         <td class="text-center">
                                             <span class="badge bg-light text-dark border border-secondary px-3 py-2 rounded-pill">
                                                 {{ $alumno->semestre }}° "{{ $alumno->grupo }}"
+                                            </span>
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="badge {{ $badgeArea }} px-3 py-2 rounded-pill">
+                                                {{ $alumno->etiqueta_area }}
                                             </span>
                                         </td>
                                         <td class="text-center">
@@ -341,7 +363,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="6" class="text-center py-5">
+                                        <td colspan="7" class="text-center py-5">
                                             <i class="bi bi-search fs-1 text-muted opacity-50 d-block mb-2"></i>
                                             <span class="fw-bold text-muted">
                                                 @if($buscarActual !== '' || $estadoActual)

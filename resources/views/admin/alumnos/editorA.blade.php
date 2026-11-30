@@ -15,7 +15,7 @@
 <style>
     .admin-panel {
         min-height: 100vh;
-        background-color: #f4f6f9; 
+        background-color: #f4f6f9;
     }
 
     .admin-sidebar {
@@ -46,7 +46,7 @@
     }
 
     .admin-nav.active {
-        background: #198754; 
+        background: #198754;
         color: #ffffff;
         font-weight: 600;
     }
@@ -86,6 +86,14 @@
     }
 </style>
 
+@php
+    $bloqueado = $bloqueoCambioAcademico ?? false;
+    $areaActual = old(
+        'area',
+        $alumno->area ?: \App\Models\Alumno::areaPorSemestreYGrupo((int) $alumno->semestre, (string) $alumno->grupo)
+    );
+@endphp
+
 <div class="container-fluid admin-panel">
     <div class="row min-vh-100">
 
@@ -105,6 +113,9 @@
                 <a href="{{ route('admin.dashboard') }}" class="admin-nav">
                     <i class="bi bi-grid-1x2-fill"></i> Inicio
                 </a>
+                <a href="{{ route('admin.aspirantes') }}" class="admin-nav">
+                    <i class="bi bi-person-plus-fill"></i> Aspirantes
+                </a>
                 <a href="{{ route('admin.usuarios') }}" class="admin-nav">
                     <i class="bi bi-people-fill"></i> Usuarios
                 </a>
@@ -116,6 +127,9 @@
                 </a>
                 <a href="{{ route('admin.materias') }}" class="admin-nav">
                     <i class="bi bi-journal-text"></i> Materias
+                </a>
+                <a href="{{ route('admin.horarios') }}" class="admin-nav">
+                    <i class="bi bi-calendar3-week-fill"></i> Horarios
                 </a>
                 <a href="{{ route('admin.periodo.index') }}" class="admin-nav">
                     <i class="bi bi-calendar-range-fill"></i> Periodo Escolar
@@ -227,27 +241,73 @@
                                 <input type="text" name="apellido_materno" class="form-control border-0 shadow-sm" maxlength="100" value="{{ old('apellido_materno', $alumno->apellido_materno) }}">
                             </div>
 
-                            <div class="col-md-4 mb-4 text-start">
+                            @if($bloqueado)
+                                <div class="col-12 mb-3">
+                                    <div class="alert alert-warning border-0 rounded-3 shadow-sm small mb-0 text-dark">
+                                        <i class="bi bi-lock-fill me-1"></i>
+                                        <strong>Semestre, grupo y área bloqueados:</strong>
+                                        el alumno ya tiene {{ $cantidadCalifsPeriodo }} calificación(es) registrada(s) en el periodo abierto ({{ $periodoActual }}). Puedes editar sus demás datos personales normalmente.
+                                    </div>
+                                </div>
+                            @endif
+
+                            <div class="col-md-3 mb-4 text-start">
                                 <label class="fw-bold text-dark mb-1 ms-1">Semestre</label>
-                                <select name="semestre" class="form-select border-0 shadow-sm fw-bold" required>
-                                    <option value="1" {{ old('semestre', $alumno->semestre) == 1 ? 'selected' : '' }}>1° Semestre</option>
-                                    <option value="2" {{ old('semestre', $alumno->semestre) == 2 ? 'selected' : '' }}>2° Semestre</option>
-                                    <option value="3" {{ old('semestre', $alumno->semestre) == 3 ? 'selected' : '' }}>3° Semestre</option>
-                                    <option value="4" {{ old('semestre', $alumno->semestre) == 4 ? 'selected' : '' }}>4° Semestre</option>
-                                    <option value="5" {{ old('semestre', $alumno->semestre) == 5 ? 'selected' : '' }}>5° Semestre</option>
-                                    <option value="6" {{ old('semestre', $alumno->semestre) == 6 ? 'selected' : '' }}>6° Semestre</option>
+                                <select name="semestre" id="semestreAlumno" class="form-select border-0 shadow-sm fw-bold" {{ $bloqueado ? 'disabled' : 'required' }}>
+                                    @for($s = 1; $s <= 6; $s++)
+                                        <option value="{{ $s }}" {{ old('semestre', $alumno->semestre) == $s ? 'selected' : '' }}>{{ $s }}° Semestre</option>
+                                    @endfor
                                 </select>
+                                @if($bloqueado)
+                                    <input type="hidden" name="semestre" value="{{ $alumno->semestre }}">
+                                @endif
                             </div>
 
-                            <div class="col-md-4 mb-4 text-start">
+                            <div class="col-md-3 mb-4 text-start">
                                 <label class="fw-bold text-dark mb-1 ms-1">Grupo</label>
-                                <select name="grupo" class="form-select border-0 shadow-sm fw-bold" required>
+                                <select name="grupo" id="grupoAlumno" class="form-select border-0 shadow-sm fw-bold" {{ $bloqueado ? 'disabled' : 'required' }}>
                                     <option value="A" {{ old('grupo', $alumno->grupo) == 'A' ? 'selected' : '' }}>Grupo A</option>
                                     <option value="B" {{ old('grupo', $alumno->grupo) == 'B' ? 'selected' : '' }}>Grupo B</option>
                                 </select>
+                                @if($bloqueado)
+                                    <input type="hidden" name="grupo" value="{{ $alumno->grupo }}">
+                                @endif
                             </div>
 
-                            <div class="col-md-4 mb-4 text-start">
+                            <div class="col-md-3 mb-4 text-start">
+                                <label class="fw-bold text-dark mb-1 ms-1">Área</label>
+
+                                @if($bloqueado)
+                                    <input type="text"
+                                           class="form-control border-0 shadow-sm bg-light text-muted fw-semibold"
+                                           value="{{ $alumno->etiqueta_area }}"
+                                           readonly>
+                                    <input type="hidden" name="area" value="{{ $areaActual }}">
+                                @else
+                                    <div id="bloqueAreaTronco">
+                                        <input type="text"
+                                               class="form-control border-0 shadow-sm bg-light text-muted fw-semibold"
+                                               value="Tronco Común"
+                                               readonly>
+                                        <input type="hidden" id="areaHiddenTronco" name="area" value="{{ \App\Models\Alumno::AREA_TRONCO_COMUN }}">
+                                    </div>
+
+                                    <div id="bloqueAreaEspecialidad" class="d-none">
+                                        <select name="area" id="areaAlumno" class="form-select border-0 shadow-sm fw-bold" disabled>
+                                            <option value="{{ \App\Models\Alumno::AREA_SOCIALES }}"
+                                                {{ $areaActual === \App\Models\Alumno::AREA_SOCIALES ? 'selected' : '' }}>
+                                                Sociales (A)
+                                            </option>
+                                            <option value="{{ \App\Models\Alumno::AREA_FISICO_MATEMATICO }}"
+                                                {{ $areaActual === \App\Models\Alumno::AREA_FISICO_MATEMATICO ? 'selected' : '' }}>
+                                                Físico-Mat. (B)
+                                            </option>
+                                        </select>
+                                    </div>
+                                @endif
+                            </div>
+
+                            <div class="col-md-3 mb-4 text-start">
                                 <label class="fw-bold text-dark mb-1 ms-1">Estado</label>
                                 <select name="estado" class="form-select border-0 shadow-sm fw-bold" required>
                                     <option value="ACTIVO" {{ old('estado', $alumno->estado) == 'ACTIVO' ? 'selected' : '' }}>Activo</option>
@@ -255,6 +315,15 @@
                                     <option value="EGRESADO" {{ old('estado', $alumno->estado) == 'EGRESADO' ? 'selected' : '' }}>Egresado</option>
                                 </select>
                             </div>
+
+                            @if(!$bloqueado)
+                                <div class="col-12 mb-3 d-none" id="notaSextoArea">
+                                    <small class="text-dark opacity-75">
+                                        <i class="bi bi-info-circle me-1"></i>
+                                        En 6° semestre normalmente se conserva el área cursada en 5°; modifícala únicamente para correcciones o traslados.
+                                    </small>
+                                </div>
+                            @endif
                         </div>
 
                         <div class="d-flex justify-content-end mt-2 gap-3">
@@ -280,6 +349,54 @@
             allowClear: true,
             width: '100%'
         });
+
+        @if(!$bloqueado)
+        const selectSemestre = document.getElementById('semestreAlumno');
+        const selectGrupo = document.getElementById('grupoAlumno');
+        const bloqueTronco = document.getElementById('bloqueAreaTronco');
+        const hiddenTronco = document.getElementById('areaHiddenTronco');
+        const bloqueEsp = document.getElementById('bloqueAreaEspecialidad');
+        const selectArea = document.getElementById('areaAlumno');
+        const notaSexto = document.getElementById('notaSextoArea');
+
+        function actualizarPorSemestre() {
+            const sem = parseInt(selectSemestre.value, 10) || 1;
+            const esEsp = sem >= 5;
+
+            bloqueTronco.classList.toggle('d-none', esEsp);
+            hiddenTronco.disabled = esEsp;
+
+            bloqueEsp.classList.toggle('d-none', !esEsp);
+            selectArea.disabled = !esEsp;
+            selectArea.required = esEsp;
+
+            if (notaSexto) {
+                notaSexto.classList.toggle('d-none', sem !== 6);
+            }
+
+            if (esEsp) {
+                selectArea.value = selectGrupo.value === 'B'
+                    ? '{{ \App\Models\Alumno::AREA_FISICO_MATEMATICO }}'
+                    : '{{ \App\Models\Alumno::AREA_SOCIALES }}';
+            }
+        }
+
+        selectSemestre.addEventListener('change', actualizarPorSemestre);
+
+        selectGrupo.addEventListener('change', function () {
+            if ((parseInt(selectSemestre.value, 10) || 1) >= 5) {
+                selectArea.value = selectGrupo.value === 'B'
+                    ? '{{ \App\Models\Alumno::AREA_FISICO_MATEMATICO }}'
+                    : '{{ \App\Models\Alumno::AREA_SOCIALES }}';
+            }
+        });
+
+        selectArea.addEventListener('change', function () {
+            selectGrupo.value = selectArea.value === '{{ \App\Models\Alumno::AREA_FISICO_MATEMATICO }}' ? 'B' : 'A';
+        });
+
+        actualizarPorSemestre();
+        @endif
     });
 </script>
 @endsection

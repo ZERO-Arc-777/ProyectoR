@@ -30,4 +30,8 @@ class AsignacionAcademica extends Model
     {
         return $this->hasMany(Calificacion::class, 'id_asignacion', 'id_asignacion');
     }
+    public function horarios()
+    {
+        return $this->hasMany(Horario::class, 'id_asignacion', 'id_asignacion');
+    }
 }

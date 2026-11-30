@@ -21,8 +21,14 @@
 
     /* SIDEBAR */
     .grupos-sidebar {
-        background: #212529; 
+        background: #212529;
         border-right: 1px solid #343a40;
+    }
+
+    .grupos-sidebar-title {
+        font-weight: 800;
+        letter-spacing: 1.2px;
+        color: #ffffff;
     }
 
     .grupos-nav {
@@ -33,7 +39,7 @@
         border-radius: 12px;
         color: #adb5bd;
         text-decoration: none;
-        transition: .2s;
+        transition: background .2s, color .2s;
     }
 
     .grupos-nav:hover {
@@ -47,8 +53,28 @@
         font-weight: 600;
     }
 
+    .grupos-nav i {
+        font-size: 1.15rem;
+    }
+
     .grupos-muted {
         color: #6c757d;
+    }
+
+    .grupos-logout {
+        color: #ffb3b9;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        white-space: nowrap;
+    }
+
+    .grupos-logout:hover {
+        color: #ffffff;
+        background: rgba(220, 53, 69, .22);
     }
 
     /* BANNER SUPERIOR (Resumen) */
@@ -159,9 +185,12 @@
 
         <!-- MENÚ LATERAL -->
         <aside class="col-12 col-md-3 col-lg-2 grupos-sidebar p-4">
+
             <div class="text-center mb-4">
-                <i class="bi bi-mortarboard-fill fs-2 text-white"></i>
-                <h5 class="fw-bold mt-2 mb-1 text-white">
+                <div class="mb-2">
+                    <i class="bi bi-mortarboard-fill fs-2 text-white"></i>
+                </div>
+                <h5 class="grupos-sidebar-title mb-1">
                     PANEL DOCENTE
                 </h5>
                 <small class="grupos-muted">
@@ -169,48 +198,54 @@
                 </small>
             </div>
 
-            <hr class="border-secondary my-4">
+            <hr class="border-secondary mb-4">
 
             <nav class="d-grid gap-2" aria-label="Menú del docente">
+
                 <a href="{{ route('docente.dashboard') }}" class="grupos-nav">
-                    <i class="bi bi-grid-1x2-fill"></i> Inicio
+                    <i class="bi bi-grid-1x2-fill"></i>
+                    Inicio
                 </a>
+
                 <a href="{{ route('docente.materias') }}" class="grupos-nav">
-                    <i class="bi bi-journal-bookmark-fill"></i> Mis Materias
+                    <i class="bi bi-journal-bookmark-fill"></i>
+                    Mis Materias
                 </a>
+
+                <a href="{{ route('docente.horario') }}" class="grupos-nav">
+                    <i class="bi bi-calendar3-week-fill"></i>
+                    Mi Horario
+                </a>
+
                 <a href="{{ route('docente.grupos') }}" class="grupos-nav active" aria-current="page">
-                    <i class="bi bi-people-fill"></i> Mis Grupos
+                    <i class="bi bi-people-fill"></i>
+                    Mis Grupos
                 </a>
+
                 <a href="{{ route('docente.perfil') }}" class="grupos-nav">
-                    <i class="bi bi-person-badge-fill"></i> Mi Perfil
+                    <i class="bi bi-person-badge-fill"></i>
+                    Mi Perfil
                 </a>
+
                 <hr class="border-secondary my-3">
+
                 <!-- CERRAR SESIÓN SEGURO -->
                 <form action="{{ route('logout.seguro') }}" method="POST" class="m-0">
                     @csrf
 
-                    <button type="submit"
-                            class="grupos-nav text-danger"
-                            style="background: none;
-                                border: none;
-                                cursor: pointer;
-                                width: 100%;
-                                text-align: left;
-                                font: inherit;
-                                display: flex;
-                                align-items: center;
-                                gap: 12px;
-                                white-space: nowrap;">
+                    <button type="submit" class="grupos-nav grupos-logout">
                         <i class="bi bi-box-arrow-right"></i>
                         <span>Cerrar sesión</span>
                     </button>
                 </form>
+
             </nav>
+
         </aside>
 
         <!-- CONTENIDO PRINCIPAL -->
         <main class="col-12 col-md-9 col-lg-10 p-4 p-lg-5">
-            <<!-- BANNER SUPERIOR DE RESUMEN + SELECTOR DE PERIODO -->
+            <!-- BANNER SUPERIOR DE RESUMEN + SELECTOR DE PERIODO -->
             <section class="grupos-resumen mb-5 d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div class="d-flex align-items-center gap-3">
                     <div class="grupos-resumen-icon">
@@ -261,12 +296,12 @@
 
             <!-- CUADRÍCULA DE TARJETAS (Instrucción 3: Grid Bootstrap) -->
             <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4">
-                
+
                 @forelse($asignaciones as $asignacion)
                     <div class="col">
                         <!-- LA TARJETA ES EL ENLACE COMPLETO (Instrucción 4) -->
                         <a href="{{ route('docente.grupos.listas', $asignacion->id_asignacion) }}" class="grupos-card">
-                            
+
                             <!-- ENCABEZADO DE LA TARJETA (Ícono y Etiqueta) -->
                             <div class="d-flex justify-content-between align-items-start gap-3 mb-4">
                                 <div class="grupos-icon">
@@ -299,11 +334,6 @@
                                 <span>{{ $asignacion->periodo ?? 'Periodo no disponible' }}</span>
                             </div>
 
-                            <div class="grupos-detalle">
-                                <i class="bi bi-hash"></i>
-                                <span>Asignación #{{ $asignacion->id_asignacion }}</span>
-                            </div>
-                            
                         </a>
                     </div>
                 @empty

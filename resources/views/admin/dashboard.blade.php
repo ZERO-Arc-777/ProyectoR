@@ -23,12 +23,34 @@
     $documentosPendientes = \Illuminate\Support\Facades\DB::table('documentos')
         ->where('estado_validacion', 'PENDIENTE')
         ->count();
+
+    $aspirantesPorValidar = \App\Models\Aspirante::where(
+        'estado',
+        \App\Models\Aspirante::ESTADO_COMPROBANTE_SUBIDO
+    )->count();
+
+    $aspirantesMayoresRecientes = \App\Models\Aspirante::where('alerta_mayor_20', true)
+        ->where('alerta_revisada', false)
+        ->where('estado', '!=', \App\Models\Aspirante::ESTADO_DESCARTADO)
+        ->orderByDesc('id_aspirante')
+        ->limit(5)
+        ->get();
+
+    $aspirantesAlertasEdad = \App\Models\Aspirante::where('alerta_mayor_20', true)
+        ->where('alerta_revisada', false)
+        ->where('estado', '!=', \App\Models\Aspirante::ESTADO_DESCARTADO)
+        ->count();
+
+    $hayActividad = $pagosPendientes > 0
+        || $documentosPendientes > 0
+        || $aspirantesPorValidar > 0
+        || $aspirantesAlertasEdad > 0;
 @endphp
 
 <style>
     .admin-panel {
         min-height: 100vh;
-        background-color: #f4f6f9; 
+        background-color: #f4f6f9;
     }
 
     /* MENÚ LATERAL */
@@ -92,8 +114,8 @@
         width: 66px;
         height: 66px;
         border-radius: 18px;
-        background: rgba(25, 135, 84, 0.15); 
-        color: #198754; 
+        background: rgba(25, 135, 84, 0.15);
+        color: #198754;
         display: grid;
         place-items: center;
         font-size: 2rem;
@@ -113,7 +135,7 @@
     .admin-card:hover {
         transform: translateY(-4px);
         box-shadow: 0 10px 20px rgba(0,0,0,0.1);
-        border-color: #198754; 
+        border-color: #198754;
         color: #212529;
     }
 
@@ -124,7 +146,7 @@
         display: grid;
         place-items: center;
         background: #212529;
-        color: #198754; 
+        color: #198754;
         font-size: 1.5rem;
     }
 
@@ -166,6 +188,10 @@
                     <i class="bi bi-grid-1x2-fill"></i> Inicio
                 </a>
 
+                <a href="{{ route('admin.aspirantes') }}" class="admin-nav">
+                    <i class="bi bi-person-plus-fill"></i> Aspirantes
+                </a>
+
                 <a href="{{ route('admin.usuarios') }}" class="admin-nav">
                     <i class="bi bi-people-fill"></i> Usuarios
                 </a>
@@ -182,6 +208,10 @@
                     <i class="bi bi-journal-text"></i> Materias
                 </a>
 
+                <a href="{{ route('admin.horarios') }}" class="admin-nav">
+                    <i class="bi bi-calendar3-week-fill"></i> Horarios
+                </a>
+
                 <a href="{{ route('admin.periodo.index') }}" class="admin-nav">
                     <i class="bi bi-calendar-range-fill"></i> Periodo Escolar
                 </a>
@@ -191,7 +221,7 @@
                 </a>
 
                 <div class="mt-2 mb-1 ps-3 text-white-50 small fw-bold" style="letter-spacing: 0.5px;">REVISIONES</div>
-                
+
                 <a href="{{ route('admin.revision.inscripciones') }}" class="admin-nav-sub">
                     <i class="bi bi-arrow-return-right me-1"></i> Inscripciones
                 </a>
@@ -243,9 +273,9 @@
             </div>
 
             <div class="row g-4 mb-5">
-                
+
                 <div class="col-12 col-md-6 col-lg-3">
-                    <a href="{{ route('admin.usuarios') }}" class="admin-card p-4 text-center">
+                    <a href="{{ route('admin.usuarios') }}" class="admin-card p-4 text-center d-flex flex-column justify-content-center">
                         <div class="admin-card-icon mx-auto mb-3">
                             <i class="bi bi-people-fill"></i>
                         </div>
@@ -254,7 +284,16 @@
                 </div>
 
                 <div class="col-12 col-md-6 col-lg-3">
-                    <a href="{{ route('admin.alumnos') }}" class="admin-card p-4 text-center">
+                    <a href="{{ route('admin.aspirantes') }}" class="admin-card p-4 text-center d-flex flex-column justify-content-center">
+                        <div class="admin-card-icon mx-auto mb-3">
+                            <i class="bi bi-person-plus-fill"></i>
+                        </div>
+                        <h6 class="fw-bold mb-0">ASPIRANTES</h6>
+                    </a>
+                </div>
+
+                <div class="col-12 col-md-6 col-lg-3">
+                    <a href="{{ route('admin.alumnos') }}" class="admin-card p-4 text-center d-flex flex-column justify-content-center">
                         <div class="admin-card-icon mx-auto mb-3">
                             <i class="bi bi-mortarboard-fill"></i>
                         </div>
@@ -263,34 +302,12 @@
                 </div>
 
                 <div class="col-12 col-md-6 col-lg-3">
-                    <a href="{{ route('admin.docentes') }}" class="admin-card p-4 text-center">
+                    <a href="{{ route('admin.docentes') }}" class="admin-card p-4 text-center d-flex flex-column justify-content-center">
                         <div class="admin-card-icon mx-auto mb-3">
                             <i class="bi bi-person-workspace"></i>
                         </div>
                         <h6 class="fw-bold mb-0">DOCENTES</h6>
                     </a>
-                </div>
-
-                <div class="col-12 col-md-6 col-lg-3">
-                    <a href="{{ route('admin.pagos') }}" class="admin-card p-4 text-center">
-                        <div class="admin-card-icon mx-auto mb-3">
-                            <i class="bi bi-cash-coin"></i>
-                        </div>
-                        <h6 class="fw-bold mb-0 text-uppercase" style="font-size: 0.9rem;">Seguimiento de Pagos</h6>
-                    </a>
-                </div>
-
-                <div class="col-12 col-md-6">
-                    <div class="card h-100 border-0 shadow-sm" style="background-color: #c0c4c5; border-radius: 18px;">
-                        <div class="card-body text-center p-4">
-                            <h6 class="fw-bold text-dark mb-3 border-bottom border-secondary pb-3">EXPEDIENTES Y DOCUMENTOS</h6>
-                            <div class="d-flex flex-wrap justify-content-around mt-4 gap-2">
-                                <a href="{{ route('admin.revision.inscripciones') }}" class="btn btn-dark fw-bold px-3">Inscripciones</a>
-                                <a href="{{ route('admin.revision.reinscripciones') }}" class="btn btn-dark fw-bold px-3">Reinscripciones</a>
-                                <a href="{{ route('admin.revision.egresos') }}" class="btn btn-dark fw-bold px-3">Egresos</a>
-                            </div>
-                        </div>
-                    </div>
                 </div>
 
                 <div class="col-12 col-md-6 col-lg-3">
@@ -314,6 +331,45 @@
                     </a>
                 </div>
 
+                <div class="col-12 col-md-6 col-lg-3">
+                    <a href="{{ route('admin.horarios') }}" class="admin-card p-4 text-center d-flex flex-column justify-content-center">
+                        <div class="admin-card-icon mx-auto mb-3">
+                            <i class="bi bi-calendar3-week-fill"></i>
+                        </div>
+                        <h6 class="fw-bold mb-0">HORARIOS</h6>
+                    </a>
+                </div>
+
+                <div class="col-12 col-md-6 col-lg-3">
+                    <a href="{{ route('admin.pagos') }}" class="admin-card p-4 text-center d-flex flex-column justify-content-center">
+                        <div class="admin-card-icon mx-auto mb-3">
+                            <i class="bi bi-cash-coin"></i>
+                        </div>
+                        <h6 class="fw-bold mb-0 text-uppercase" style="font-size: 0.9rem;">Seguimiento de Pagos</h6>
+                    </a>
+                </div>
+
+                <div class="col-12">
+                    <div class="card h-100 border-0 shadow-sm" style="background-color: #c0c4c5; border-radius: 18px;">
+                        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="admin-card-icon">
+                                    <i class="bi bi-folder-check"></i>
+                                </div>
+                                <div>
+                                    <h6 class="fw-bold text-dark mb-0">EXPEDIENTES Y DOCUMENTOS</h6>
+                                    <small class="text-dark opacity-75">Revisión de trámites documentales de alumnos</small>
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <a href="{{ route('admin.revision.inscripciones') }}" class="btn btn-dark fw-bold px-3">Inscripciones</a>
+                                <a href="{{ route('admin.revision.reinscripciones') }}" class="btn btn-dark fw-bold px-3">Reinscripciones</a>
+                                <a href="{{ route('admin.revision.egresos') }}" class="btn btn-dark fw-bold px-3">Egresos</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
             </div>
 
             <!-- ACTIVIDAD RECIENTE -->
@@ -322,13 +378,48 @@
                     ACTIVIDAD RECIENTE
                 </h6>
 
-                @if ($pagosPendientes === 0 && $documentosPendientes === 0)
+                @if (!$hayActividad)
                     <div class="admin-muted small">
                         <i class="bi bi-check-circle-fill text-success me-1"></i>
-                        <span>No hay solicitudes de pago ni documentos pendientes de revisión.</span>
+                        <span>No hay notificaciones de aspirantes, pagos ni documentos pendientes de revisión.</span>
                     </div>
                 @else
                     <div class="d-flex flex-column gap-2 small">
+                        @if ($aspirantesAlertasEdad > 0)
+                            <div class="alert alert-warning border-0 rounded-3 py-2 px-3 mb-1 text-dark shadow-sm">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <div>
+                                        <i class="bi bi-exclamation-octagon-fill text-danger me-1"></i>
+                                        <strong>Alerta de edad (&gt; 20 años):</strong>
+                                        {{ $aspirantesAlertasEdad === 1 ? 'Un aspirante superó' : "{$aspirantesAlertasEdad} aspirantes superaron" }} los 20 años al llenar el formulario.
+                                    </div>
+                                    <a href="{{ route('admin.aspirantes', ['estado' => 'ALERTA_20']) }}"
+                                       class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold">
+                                        Revisar alertas
+                                    </a>
+                                </div>
+
+                                <ul class="mb-0 mt-2 ps-4" style="font-size: 0.82rem;">
+                                    @foreach($aspirantesMayoresRecientes as $alertaAsp)
+                                        <li>
+                                            <strong>{{ $alertaAsp->folio }}</strong> — {{ $alertaAsp->nombre_por_apellidos }}
+                                            <span class="badge bg-danger rounded-pill ms-1">{{ $alertaAsp->edad_registro }} años</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
+
+                        @if ($aspirantesPorValidar > 0)
+                            <div>
+                                <i class="bi bi-person-check-fill text-info me-1"></i>
+                                Tienes <strong>{{ $aspirantesPorValidar }}</strong> {{ $aspirantesPorValidar === 1 ? 'comprobante de aspirante pendiente' : 'comprobantes de aspirantes pendientes' }} de validación.
+                                <a href="{{ route('admin.aspirantes', ['estado' => 'COMPROBANTE_SUBIDO']) }}" class="text-success fw-bold text-decoration-none ms-1">
+                                    Validar aspirantes
+                                </a>
+                            </div>
+                        @endif
+
                         @if ($pagosPendientes > 0)
                             <div>
                                 <i class="bi bi-clock-history text-warning me-1"></i>

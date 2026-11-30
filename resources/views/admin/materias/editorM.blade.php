@@ -43,6 +43,9 @@
                 <a href="{{ route('admin.dashboard') }}" class="admin-nav">
                     <i class="bi bi-grid-1x2-fill"></i> Inicio
                 </a>
+                <a href="{{ route('admin.aspirantes') }}" class="admin-nav">
+                    <i class="bi bi-person-plus-fill"></i> Aspirantes
+                </a>
                 <a href="{{ route('admin.usuarios') }}" class="admin-nav">
                     <i class="bi bi-people-fill"></i> Usuarios
                 </a>
@@ -54,6 +57,9 @@
                 </a>
                 <a href="{{ route('admin.materias') }}" class="admin-nav active" aria-current="page">
                     <i class="bi bi-journal-text"></i> Materias
+                </a>
+                <a href="{{ route('admin.horarios') }}" class="admin-nav">
+                    <i class="bi bi-calendar3-week-fill"></i> Horarios
                 </a>
                 <a href="{{ route('admin.periodo.index') }}" class="admin-nav">
                     <i class="bi bi-calendar-range-fill"></i> Periodo Escolar
@@ -100,7 +106,7 @@
             <div class="mx-auto w-100" style="max-width: 750px;">
                 <div class="mb-4 text-center text-md-start">
                     <h2 class="fw-bold mb-1 text-dark">Editar Materia</h2>
-                    <p class="admin-muted mb-0">Actualiza la información y el estado de la materia seleccionada.</p>
+                    <p class="admin-muted mb-0">Actualiza la información, área y estado de la materia seleccionada.</p>
                 </div>
 
                 <div class="card admin-form-card shadow-sm w-100">
@@ -124,6 +130,13 @@
                             </div>
                         @endif
 
+                        @php
+                            $areaSeleccionada = old('area', $materia->area);
+                            if (!array_key_exists($areaSeleccionada, \App\Models\Materia::AREAS_ESPECIALIDAD)) {
+                                $areaSeleccionada = \App\Models\Materia::AREA_AMBAS_AREAS;
+                            }
+                        @endphp
+
                         <form action="{{ route('admin.materias.update', $materia->id_materia) }}" method="POST">
                             @csrf
                             @method('PUT')
@@ -140,11 +153,11 @@
                                     @enderror
                                 </div>
 
-                                <div class="col-md-6 mb-4 text-start">
+                                <div class="col-md-4 mb-4 text-start">
                                     <label for="semestre" class="fw-bold text-dark mb-1 ms-1">Semestre</label>
                                     <select id="semestre" name="semestre"
                                             class="form-select border-0 shadow-sm @error('semestre') is-invalid @enderror" required>
-                                        <option value="">-- Selecciona el semestre --</option>
+                                        <option value="">-- Selecciona --</option>
                                         @for($semestre = 1; $semestre <= 6; $semestre++)
                                             <option value="{{ $semestre }}"
                                                 {{ old('semestre', $materia->semestre) == $semestre ? 'selected' : '' }}>
@@ -157,8 +170,35 @@
                                     @enderror
                                 </div>
 
-                                <div class="col-md-6 mb-4 text-start">
-                                    <label for="estado" class="fw-bold text-dark mb-1 ms-1">Estado de la materia</label>
+                                <div class="col-md-5 mb-4 text-start">
+                                    <label for="area" class="fw-bold text-dark mb-1 ms-1">Área</label>
+
+                                    <div id="bloqueAreaTronco">
+                                        <input type="text"
+                                               class="form-control border-0 shadow-sm bg-light text-muted fw-semibold"
+                                               value="Tronco Común"
+                                               readonly>
+                                        <input type="hidden" id="areaHiddenTronco" name="area" value="{{ \App\Models\Materia::AREA_TRONCO_COMUN }}">
+                                    </div>
+
+                                    <div id="bloqueAreaEspecialidad" class="d-none">
+                                        <select id="area" name="area"
+                                                class="form-select border-0 shadow-sm @error('area') is-invalid @enderror"
+                                                disabled>
+                                            @foreach(\App\Models\Materia::AREAS_ESPECIALIDAD as $claveArea => $etiquetaArea)
+                                                <option value="{{ $claveArea }}" {{ $areaSeleccionada === $claveArea ? 'selected' : '' }}>
+                                                    {{ $etiquetaArea }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        @error('area')
+                                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+                                </div>
+
+                                <div class="col-md-3 mb-4 text-start">
+                                    <label for="estado" class="fw-bold text-dark mb-1 ms-1">Estado</label>
                                     <select id="estado" name="estado"
                                             class="form-select border-0 shadow-sm @error('estado') is-invalid @enderror" required>
                                         <option value="ACTIVA" {{ old('estado', $materia->estado) === 'ACTIVA' ? 'selected' : '' }}>
@@ -189,4 +229,29 @@
         </main>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const selectSemestre = document.getElementById('semestre');
+        const bloqueTronco = document.getElementById('bloqueAreaTronco');
+        const inputHiddenTronco = document.getElementById('areaHiddenTronco');
+        const bloqueEspecialidad = document.getElementById('bloqueAreaEspecialidad');
+        const selectArea = document.getElementById('area');
+
+        function sincronizarArea() {
+            const sem = parseInt(selectSemestre.value, 10) || 0;
+            const esEspecialidad = sem >= 5;
+
+            bloqueTronco.classList.toggle('d-none', esEspecialidad);
+            inputHiddenTronco.disabled = esEspecialidad;
+
+            bloqueEspecialidad.classList.toggle('d-none', !esEspecialidad);
+            selectArea.disabled = !esEspecialidad;
+            selectArea.required = esEspecialidad;
+        }
+
+        selectSemestre.addEventListener('change', sincronizarArea);
+        sincronizarArea();
+    });
+</script>
 @endsection

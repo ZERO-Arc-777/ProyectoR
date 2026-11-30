@@ -94,26 +94,6 @@
         border-bottom: 1px solid #343a40;
     }
 
-    .periodo-activo-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: rgba(25, 135, 84, .22);
-        border: 1px solid rgba(25, 135, 84, .6);
-        color: #d1f7e5;
-        border-radius: 999px;
-        padding: 4px 12px;
-        font-size: .82rem;
-        font-weight: 600;
-    }
-
-    .periodo-preview-box {
-        background: #ffffff;
-        border: 1px solid #c0c4c5;
-        border-radius: 12px;
-        padding: 10px 14px;
-    }
-
     /* BARRA SUPERIOR Y BOTONES DE FILTRO */
     .materias-search-form {
         flex: 1 1 240px;
@@ -190,6 +170,11 @@
                     Inicio
                 </a>
 
+                <a href="{{ route('admin.aspirantes') }}" class="admin-nav">
+                    <i class="bi bi-person-plus-fill"></i>
+                    Aspirantes
+                </a>
+
                 <a href="{{ route('admin.usuarios') }}" class="admin-nav">
                     <i class="bi bi-people-fill"></i>
                     Usuarios
@@ -210,6 +195,12 @@
                    aria-current="page">
                     <i class="bi bi-journal-text"></i>
                     Materias
+                </a>
+
+                <a href="{{ route('admin.horarios') }}"
+                   class="admin-nav">
+                    <i class="bi bi-calendar3-week-fill"></i>
+                    Horarios
                 </a>
 
                 <a href="{{ route('admin.periodo.index') }}"
@@ -285,7 +276,7 @@
                     </h2>
 
                     <p class="admin-muted mb-0">
-                        Administra las materias y su asignación por semestre.
+                        Administra las materias, su semestre y su área correspondiente.
                     </p>
                 </div>
 
@@ -303,7 +294,7 @@
                 <div class="alert alert-danger fw-bold rounded-3 shadow-sm border-0 mb-4">
                     <div class="d-flex align-items-center mb-2">
                         <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
-                        <span>Revisa la configuración del periodo escolar:</span>
+                        <span>Por favor corrige los siguientes errores:</span>
                     </div>
                     <ul class="mb-0 ps-4">
                         @foreach($errors->all() as $error)
@@ -412,6 +403,7 @@
                                     <th class="ps-4">ID</th>
                                     <th>NOMBRE DE LA MATERIA</th>
                                     <th class="text-center">SEMESTRE</th>
+                                    <th class="text-center">ÁREA</th>
                                     <th class="text-center">ESTADO</th>
                                     <th class="text-center">ACCIONES</th>
                                 </tr>
@@ -420,6 +412,15 @@
                             <tbody>
 
                                 @forelse($materias as $materia)
+
+                                    @php
+                                        $badgeArea = match ($materia->area) {
+                                            \App\Models\Materia::AREA_SOCIALES          => 'bg-primary',
+                                            \App\Models\Materia::AREA_FISICO_MATEMATICO => 'bg-warning text-dark',
+                                            \App\Models\Materia::AREA_AMBAS_AREAS       => 'bg-info text-dark',
+                                            default                                     => 'bg-secondary',
+                                        };
+                                    @endphp
 
                                     <tr>
 
@@ -435,6 +436,12 @@
                                         <td class="text-center">
                                             <span class="badge bg-dark rounded-pill px-3 py-2">
                                                 {{ $materia->semestre }}° semestre
+                                            </span>
+                                        </td>
+
+                                        <td class="text-center">
+                                            <span class="badge {{ $badgeArea }} rounded-pill px-3 py-2">
+                                                {{ $materia->etiqueta_area }}
                                             </span>
                                         </td>
 
@@ -473,7 +480,7 @@
                                 @empty
 
                                     <tr>
-                                        <td colspan="5"
+                                        <td colspan="6"
                                             class="text-center py-5">
 
                                             <i class="bi bi-journal-x fs-1 text-muted opacity-50 d-block mb-2"></i>

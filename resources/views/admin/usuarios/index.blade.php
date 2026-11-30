@@ -185,6 +185,10 @@
                     <i class="bi bi-grid-1x2-fill"></i> Inicio
                 </a>
 
+                <a href="{{ route('admin.aspirantes') }}" class="admin-nav">
+                    <i class="bi bi-person-plus-fill"></i> Aspirantes
+                </a>
+
                 <a href="{{ route('admin.usuarios') }}" class="admin-nav active" aria-current="page">
                     <i class="bi bi-people-fill"></i> Usuarios
                 </a>
@@ -199,6 +203,10 @@
 
                 <a href="{{ route('admin.materias') }}" class="admin-nav">
                     <i class="bi bi-journal-text"></i> Materias
+                </a>
+
+                <a href="{{ route('admin.horarios') }}" class="admin-nav">
+                    <i class="bi bi-calendar3-week-fill"></i> Horarios
                 </a>
 
                 <a href="{{ route('admin.periodo.index') }}" class="admin-nav">

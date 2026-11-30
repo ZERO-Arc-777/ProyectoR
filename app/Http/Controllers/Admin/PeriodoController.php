@@ -199,24 +199,40 @@ class PeriodoController
         }
 
         $fechaHoy = now()->toDateString();
+        $paseSociales = 0;
+        $paseFisico = 0;
 
-        DB::transaction(function () use ($analisis, $periodoActual, $fechaHoy) {
-            // 1. Promover alumnos aprobados de 1° a 5° semestre
+        DB::transaction(function () use ($analisis, $periodoActual, $fechaHoy, &$paseSociales, &$paseFisico) {
+            // 1. Promover alumnos aprobados de 1° a 5° semestre y asignar/conservar área
             foreach ($analisis['alumnosPromovidos'] as $alumno) {
+                $semestreAnterior = (int) $alumno->semestre;
+
                 HistorialGrupo::updateOrCreate(
                     [
                         'id_alumno' => $alumno->id_alumno,
                         'periodo'   => $periodoActual,
                     ],
                     [
-                        'semestre'     => $alumno->semestre,
+                        'semestre'     => $semestreAnterior,
                         'grupo'        => $alumno->grupo,
                         'estado_final' => 'PROMOVIDO',
                     ]
                 );
 
-                $alumno->semestre = $alumno->semestre + 1;
+                $nuevoSemestre = $semestreAnterior + 1;
+                $nuevaArea = Alumno::areaPorSemestreYGrupo($nuevoSemestre, (string) $alumno->grupo);
+
+                $alumno->semestre = $nuevoSemestre;
+                $alumno->area = $nuevaArea;
                 $alumno->save();
+
+                if ($semestreAnterior === 4 && $nuevoSemestre === 5) {
+                    if ($nuevaArea === Alumno::AREA_SOCIALES) {
+                        $paseSociales++;
+                    } else {
+                        $paseFisico++;
+                    }
+                }
             }
 
             // 2. Egresar alumnos aprobados de 6° semestre
@@ -292,13 +308,18 @@ class PeriodoController
         $totalEgresados = count($analisis['alumnosEgresados']);
         $totalBajas = count($analisis['candidatosBaja']);
 
+        $resumenAreas = ($paseSociales + $paseFisico) > 0
+            ? " | Asignación a 5°: {$paseSociales} Sociales (A), {$paseFisico} Físico-Matemático (B)."
+            : '.';
+
         return redirect()
             ->route('admin.periodo.index')
             ->with(
                 'success',
                 "Ciclo \"{$periodoActual}\" cerrado correctamente. "
-                . "Promovidos: {$totalPromovidos} | Egresados: {$totalEgresados} | Bajas: {$totalBajas}. "
-                . 'Ahora puedes abrir el nuevo ciclo escolar.'
+                . "Promovidos: {$totalPromovidos} | Egresados: {$totalEgresados} | Bajas: {$totalBajas}"
+                . $resumenAreas
+                . ' Puedes realizar ajustes manuales de área en Alumnos y abrir el nuevo ciclo escolar.'
             );
     }
 
@@ -337,7 +358,12 @@ class PeriodoController
         $alertasPendientes = [];
 
         foreach ($alumnosActivos as $alumno) {
-            $materiasSemestre = $materiasPorSemestre->get($alumno->semestre, collect());
+            // Filtrar solo las materias activas que corresponden al semestre y área/grupo del alumno
+            $materiasSemestre = $materiasPorSemestre
+                ->get($alumno->semestre, collect())
+                ->filter(fn ($m) => $m->esCompatibleConGrupo((string) $alumno->grupo))
+                ->values();
+
             $nombreAlumno = trim(implode(' ', array_filter([
                 $alumno->apellido_paterno,
                 $alumno->apellido_materno,
@@ -351,7 +377,7 @@ class PeriodoController
                     'grupo'     => $alumno->semestre . '° ' . $alumno->grupo,
                     'materia'   => 'Sin materias activas',
                     'docente'   => 'No asignado',
-                    'motivo'    => "No existen materias activas registradas para {$alumno->semestre}° semestre.",
+                    'motivo'    => "No existen materias activas registradas para {$alumno->semestre}° {$alumno->grupo} ({$alumno->etiqueta_area}).",
                 ];
                 continue;
             }

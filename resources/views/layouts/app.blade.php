@@ -275,8 +275,48 @@
         @yield('contenido')
     </div>
 
+    @auth
+        @if(request()->routeIs('admin.dashboard', 'docente.dashboard', 'alumno.dashboard'))
+            <div class="modal fade" id="sgaeModalSalir" tabindex="-1" aria-labelledby="sgaeModalSalirLabel" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content text-dark border-0 shadow-lg rounded-4 overflow-hidden">
+                        <div class="modal-header bg-dark text-white">
+                            <h6 class="modal-title fw-bold" id="sgaeModalSalirLabel">
+                                <i class="bi bi-box-arrow-left me-2"></i>¿Deseas cerrar tu sesión?
+                            </h6>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body p-4">
+                            <p class="mb-0 text-secondary">
+                                Estás a punto de salir de tu panel principal. Si confirmas, tu sesión se cerrará de forma segura para proteger tu cuenta.
+                            </p>
+                        </div>
+                        <div class="modal-footer border-0 bg-light">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">
+                                Quedarme aquí
+                            </button>
+                            <form action="{{ route('logout.seguro') }}" method="POST" class="m-0">
+                                @csrf
+                                <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold">
+                                    <i class="bi bi-power me-1"></i> Sí, cerrar sesión
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+    @endauth
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        // Evitar que el navegador muestre pantallas guardadas en caché (bfcache) al usar Atrás
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                window.location.reload();
+            }
+        });
+
         document.addEventListener('DOMContentLoaded', function () {
             // 1. MENÚ LATERAL ADAPTATIVO (HAMBURGUESA)
             const sidebar = document.querySelector('aside');
@@ -392,6 +432,53 @@
                 event.preventDefault();
                 navegarEnlace(enlace, false);
             });
+
+            // 3. CONFIRMACIÓN AL PRESIONAR "ATRÁS" DESDE EL DASHBOARD
+            const modalSalirEl = document.getElementById('sgaeModalSalir');
+            if (modalSalirEl && typeof bootstrap !== 'undefined') {
+                const modalSalir = new bootstrap.Modal(modalSalirEl);
+                const HASH_GUARD = '#panel';
+
+                const urlBase = function () {
+                    return window.location.pathname + window.location.search;
+                };
+
+                const armarCentinela = function () {
+                    if (window.location.hash !== HASH_GUARD) {
+                        history.pushState({ sgaeDashboardGuard: true }, '', urlBase() + HASH_GUARD);
+                    }
+                };
+
+                // Etiqueta la entrada base del dashboard cuando carga sin el hash centinela
+                if (window.location.hash !== HASH_GUARD) {
+                    history.replaceState({ sgaeDashboardBase: true }, '', urlBase());
+                }
+
+                // Arma el centinela con interacción real (antes de navegar a cualquier módulo)
+                // para evitar que Chrome/Edge lo salten al volver con el botón Atrás.
+                ['pointerdown', 'keydown'].forEach(function (evento) {
+                    document.addEventListener(evento, function () {
+                        if (!modalSalirEl.classList.contains('show')) {
+                            armarCentinela();
+                        }
+                    }, { capture: true });
+                });
+
+                // Al cerrar el modal ("Quedarme aquí", X o Escape), vuelve a armar el centinela
+                modalSalirEl.addEventListener('hide.bs.modal', function () {
+                    armarCentinela();
+                });
+
+                // Al presionar "Atrás" desde #panel hacia la entrada base del dashboard, abre el modal
+                window.addEventListener('popstate', function (event) {
+                    const regresoABase = (event.state && event.state.sgaeDashboardBase)
+                        || (window.location.hash === '' && !window.location.href.endsWith('#'));
+
+                    if (regresoABase && !modalSalirEl.classList.contains('show')) {
+                        modalSalir.show();
+                    }
+                });
+            }
         });
     </script>
 </body>

@@ -25,7 +25,7 @@
     }
 
     .roles-container {
-        max-width: 980px;
+        max-width: 1140px;
         backdrop-filter: blur(6px);
     }
 
@@ -33,7 +33,7 @@
         background-color: #ffffff;
         border: 1px solid #dee2e6;
         border-radius: 1rem;
-        padding: 2rem 1.5rem;
+        padding: 2rem 1.35rem;
         cursor: pointer;
         transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
     }
@@ -135,6 +135,23 @@
         </h5>
     </div>
 
+    @if(!empty($sesionCerradaPorSeguridad))
+        <div class="alert alert-info border-0 rounded-4 shadow-sm mb-3 w-100 text-center small fw-semibold" style="max-width: 1140px;">
+            <i class="bi bi-shield-check me-1"></i>
+            Tu sesión anterior se cerró automáticamente por seguridad al regresar a la selección de perfil.
+        </div>
+    @elseif(session('info'))
+        <div class="alert alert-info border-0 rounded-4 shadow-sm mb-3 w-100 text-center small fw-semibold" style="max-width: 1140px;">
+            <i class="bi bi-info-circle-fill me-1"></i> {{ session('info') }}
+        </div>
+    @endif
+
+    @if(session('error'))
+        <div class="alert alert-warning border-0 rounded-4 shadow-sm mb-3 w-100 text-center small fw-semibold text-dark" style="max-width: 1140px;">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ session('error') }}
+        </div>
+    @endif
+
     {{-- CONTENEDOR DE SELECCIÓN DE ROL --}}
     <div class="w-100 roles-container border border-secondary rounded-4 bg-dark bg-opacity-50 p-4 p-md-5 shadow-lg">
 
@@ -147,7 +164,7 @@
         <div class="row g-4 justify-content-center">
 
             {{-- ESTUDIANTE --}}
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-sm-6 col-lg-3">
                 <div class="role-card h-100 d-flex flex-column align-items-center text-center shadow-sm position-relative">
                     <span class="role-kicker">SGAE</span>
 
@@ -164,14 +181,14 @@
                         <i class="bi bi-arrow-right"></i>
                     </div>
 
-                    <a href="{{ route('login') }}"
+                    <a href="{{ route('login', ['rol' => 'alumno']) }}"
                        class="stretched-link"
                        aria-label="Ingresar como Estudiante"></a>
                 </div>
             </div>
 
             {{-- DOCENTES --}}
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-sm-6 col-lg-3">
                 <div class="role-card h-100 d-flex flex-column align-items-center text-center shadow-sm position-relative">
                     <span class="role-kicker">SGAE</span>
 
@@ -188,14 +205,14 @@
                         <i class="bi bi-arrow-right"></i>
                     </div>
 
-                    <a href="{{ route('login') }}"
+                    <a href="{{ route('login', ['rol' => 'docente']) }}"
                        class="stretched-link"
                        aria-label="Ingresar como Docente"></a>
                 </div>
             </div>
 
             {{-- ADMINISTRATIVO --}}
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-sm-6 col-lg-3">
                 <div class="role-card h-100 d-flex flex-column align-items-center text-center shadow-sm position-relative">
                     <span class="role-kicker">SGAE</span>
 
@@ -212,9 +229,33 @@
                         <i class="bi bi-arrow-right"></i>
                     </div>
 
-                    <a href="{{ route('login') }}"
+                    <a href="{{ route('login', ['rol' => 'admin']) }}"
                        class="stretched-link"
                        aria-label="Ingresar como Administrativo"></a>
+                </div>
+            </div>
+
+            {{-- ASPIRANTE --}}
+            <div class="col-12 col-sm-6 col-lg-3">
+                <div class="role-card h-100 d-flex flex-column align-items-center text-center shadow-sm position-relative">
+                    <span class="role-kicker">ADMISIÓN</span>
+
+                    <div class="role-icon-box" aria-hidden="true">
+                        <i class="bi bi-person-plus-fill"></i>
+                    </div>
+
+                    <div class="role-divider"></div>
+
+                    <h6 class="fw-bold text-dark role-name mb-2">ASPIRANTE</h6>
+
+                    <div class="role-action">
+                        <span>Pre-registro</span>
+                        <i class="bi bi-arrow-right"></i>
+                    </div>
+
+                    <a href="{{ route('aspirante.portal') }}"
+                       class="stretched-link"
+                       aria-label="Ingresar al portal de Aspirantes"></a>
                 </div>
             </div>
 

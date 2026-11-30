@@ -4,34 +4,90 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\Servicio;
 use App\Models\Solicitud;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PagoController
 {
     public function index(Request $request)
     {
-        $buscar = trim((string) $request->get('buscar', ''));
-        $estadoFiltro = $request->get('estado', 'PENDIENTE');
+        $filtros = $request->validate(
+            [
+                'buscar'       => ['nullable', 'string', 'max:100'],
+                'estado'       => ['nullable', Rule::in(['PENDIENTE', 'PAGADA', 'CANCELADA', 'TODAS'])],
+                'tipo_fecha'   => ['nullable', Rule::in(['created_at', 'fecha_pago'])],
+                'fecha_inicio' => ['nullable', 'date'],
+                'fecha_fin'    => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
+            ],
+            [
+                'fecha_inicio.date'        => 'La fecha inicial no tiene un formato válido.',
+                'fecha_fin.date'           => 'La fecha final no tiene un formato válido.',
+                'fecha_fin.after_or_equal' => 'La fecha final debe ser igual o posterior a la fecha inicial.',
+            ]
+        );
 
-        $solicitudes = Solicitud::with(['alumno', 'detalles.servicio'])
-            ->where('estado', $estadoFiltro)
+        $buscar = trim((string) ($filtros['buscar'] ?? ''));
+        $estadoFiltro = $filtros['estado'] ?? 'PENDIENTE';
+        $tipoFecha = $filtros['tipo_fecha'] ?? 'created_at';
+        $fechaInicio = $filtros['fecha_inicio'] ?? '';
+        $fechaFin = $filtros['fecha_fin'] ?? '';
+
+        // Si se consulta PENDIENTE o CANCELADA no existe fecha_pago; usar created_at automáticamente
+        if (in_array($estadoFiltro, ['PENDIENTE', 'CANCELADA'], true) && $tipoFecha === 'fecha_pago') {
+            $tipoFecha = 'created_at';
+        }
+
+        $queryBase = Solicitud::with(['alumno', 'detalles.servicio'])
+            ->when($estadoFiltro !== 'TODAS', function ($query) use ($estadoFiltro) {
+                $query->where('estado', $estadoFiltro);
+            })
             ->when($buscar !== '', function ($query) use ($buscar) {
-                return $query->where(function ($q) use ($buscar) {
+                $query->where(function ($q) use ($buscar) {
                     $q->where('folio', 'LIKE', "%{$buscar}%")
                         ->orWhereHas('alumno', function ($alumno) use ($buscar) {
                             $alumno->where(function ($datos) use ($buscar) {
                                 $datos->where('matricula', 'LIKE', "%{$buscar}%")
                                     ->orWhere('nombres', 'LIKE', "%{$buscar}%")
-                                    ->orWhere('apellido_paterno', 'LIKE', "%{$buscar}%");
+                                    ->orWhere('apellido_paterno', 'LIKE', "%{$buscar}%")
+                                    ->orWhere('apellido_materno', 'LIKE', "%{$buscar}%");
                             });
                         });
                 });
             })
-            ->orderBy('created_at', 'desc')
+            ->when($fechaInicio !== '', function ($query) use ($tipoFecha, $fechaInicio) {
+                $query->where($tipoFecha, '>=', Carbon::parse($fechaInicio)->startOfDay());
+            })
+            ->when($fechaFin !== '', function ($query) use ($tipoFecha, $fechaFin) {
+                $query->where($tipoFecha, '<=', Carbon::parse($fechaFin)->endOfDay());
+            });
+
+        // Resumen contable completo del rango filtrado (antes de paginar)
+        $resumen = [
+            'registros' => (clone $queryBase)->count(),
+            'monto'     => (float) (clone $queryBase)->sum('total_pagar'),
+            'pagado'    => (float) (clone $queryBase)->where('estado', 'PAGADA')->sum('total_pagar'),
+            'pendiente' => (float) (clone $queryBase)->where('estado', 'PENDIENTE')->sum('total_pagar'),
+        ];
+
+        $solicitudes = $queryBase
+            ->when($tipoFecha === 'fecha_pago', function ($query) {
+                $query->orderByDesc('fecha_pago')->orderByDesc('created_at');
+            }, function ($query) {
+                $query->orderByDesc('created_at');
+            })
             ->paginate(10)
             ->withQueryString();
 
-        return view('admin.pagos.index', compact('solicitudes', 'buscar', 'estadoFiltro'));
+        return view('admin.pagos.index', compact(
+            'solicitudes',
+            'buscar',
+            'estadoFiltro',
+            'tipoFecha',
+            'fechaInicio',
+            'fechaFin',
+            'resumen'
+        ));
     }
 
     public function updateEstado(Request $request, $id_solicitud)
@@ -41,10 +97,22 @@ class PagoController
         ]);
 
         $solicitud = Solicitud::findOrFail($id_solicitud);
-        $solicitud->update(['estado' => $request->estado]);
+        $nuevoEstado = $request->estado;
+
+        $datosActualizar = ['estado' => $nuevoEstado];
+
+        if ($nuevoEstado === 'PAGADA') {
+            if ($solicitud->estado !== 'PAGADA' || is_null($solicitud->fecha_pago)) {
+                $datosActualizar['fecha_pago'] = now();
+            }
+        } else {
+            $datosActualizar['fecha_pago'] = null;
+        }
+
+        $solicitud->update($datosActualizar);
 
         return redirect()->back()
-            ->with('success', 'El estado del folio ' . $solicitud->folio . ' ha sido actualizado a ' . $request->estado . '.');
+            ->with('success', 'El estado del folio ' . $solicitud->folio . ' ha sido actualizado a ' . $nuevoEstado . '.');
     }
 
     // ==========================================
