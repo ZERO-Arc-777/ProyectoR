@@ -168,12 +168,19 @@
         width: 74px;
         text-align: center;
         font-weight: 600;
+        transition: background-color .2s, border-color .2s, box-shadow .2s;
     }
 
     .input-calificacion:disabled {
         background-color: #f1f3f5;
         color: #adb5bd;
         cursor: not-allowed;
+    }
+
+    .input-calificacion.celda-importada {
+        background-color: rgba(253, 126, 20, 0.14);
+        border-color: #fd7e14;
+        box-shadow: 0 0 0 0.15rem rgba(253, 126, 20, 0.22);
     }
 
     .ef-hint {
@@ -197,6 +204,26 @@
         padding: 12px 16px;
         font-size: 0.83rem;
         color: #495057;
+    }
+
+    .excel-toolbar {
+        background-color: #fff8f1;
+        border: 1px solid rgba(253, 126, 20, 0.35);
+        border-radius: 14px;
+        padding: 14px 16px;
+    }
+
+    .btn-docente-accent {
+        background-color: #fd7e14;
+        border-color: #fd7e14;
+        color: #ffffff;
+    }
+
+    .btn-docente-accent:hover,
+    .btn-docente-accent:focus {
+        background-color: #e36a09;
+        border-color: #e36a09;
+        color: #ffffff;
     }
 </style>
 
@@ -324,6 +351,46 @@
 
             <!-- FORMULARIO EN TARJETA BLANCA -->
             <div class="calificaciones-table-card">
+
+                <!-- BARRA DE CARGA MASIVA DESDE EXCEL -->
+                @if(!$esSoloLectura && $alumnos->count() > 0)
+                    <div class="excel-toolbar mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                            <div>
+                                <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                                    <i class="bi bi-file-earmark-spreadsheet-fill text-warning fs-5"></i>
+                                    <span>Carga masiva desde Excel (.xlsx)</span>
+                                </div>
+                                <small class="text-muted">
+                                    Descarga la plantilla del grupo, llena solo enteros del <strong>5 al 10</strong> y súbela para rellenar la tabla. Luego confirma con <strong>Guardar Calificaciones</strong>.
+                                </small>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <a href="{{ route('docente.materias.plantilla-excel', $asignacion->id_asignacion) }}"
+                                   class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold text-nowrap d-inline-flex align-items-center gap-1">
+                                    <i class="bi bi-download"></i> Descargar plantilla
+                                </a>
+
+                                <div class="input-group input-group-sm" style="max-width: 340px;">
+                                    <input type="file"
+                                           id="archivoExcelCalificaciones"
+                                           accept=".xlsx"
+                                           class="form-control">
+                                    <button type="button"
+                                            id="btnCargarExcel"
+                                            data-url-importar="{{ route('docente.materias.importar-excel', $asignacion->id_asignacion) }}"
+                                            class="btn btn-docente-accent fw-semibold text-nowrap">
+                                        <i class="bi bi-upload me-1"></i> Cargar Excel
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="feedbackImportacionExcel" class="mt-3 d-none"></div>
+                    </div>
+                @endif
+
                 <form action="{{ route('docente.materias.guardar', $asignacion->id_asignacion) }}"
                       method="POST"
                       id="formCalificaciones">
@@ -713,6 +780,166 @@
                 });
             });
         });
+
+        // IMPORTACIÓN DE EXCEL A PANTALLA (OPCIÓN A: RELLENAR Y CONFIRMAR)
+        const inputExcel = document.getElementById('archivoExcelCalificaciones');
+        const btnCargarExcel = document.getElementById('btnCargarExcel');
+        const feedbackExcel = document.getElementById('feedbackImportacionExcel');
+
+        const mostrarFeedbackExcel = function (tipo, titulo, mensajes, pie) {
+            if (!feedbackExcel) {
+                return;
+            }
+
+            feedbackExcel.innerHTML = '';
+            feedbackExcel.className = 'mt-3 alert rounded-3 mb-0 small alert-' + tipo;
+
+            const encabezado = document.createElement('div');
+            encabezado.className = 'fw-bold mb-1';
+            encabezado.textContent = titulo;
+            feedbackExcel.appendChild(encabezado);
+
+            if (Array.isArray(mensajes) && mensajes.length > 0) {
+                const lista = document.createElement('ul');
+                lista.className = 'mb-1 ps-3';
+                mensajes.forEach(function (texto) {
+                    const li = document.createElement('li');
+                    li.textContent = texto;
+                    lista.appendChild(li);
+                });
+                feedbackExcel.appendChild(lista);
+            }
+
+            if (pie) {
+                const nota = document.createElement('div');
+                nota.className = 'mt-1 fw-semibold';
+                nota.textContent = pie;
+                feedbackExcel.appendChild(nota);
+            }
+        };
+
+        if (btnCargarExcel && inputExcel && form && !esSoloLectura) {
+            btnCargarExcel.addEventListener('click', async function () {
+                const archivo = inputExcel.files && inputExcel.files[0];
+
+                if (!archivo) {
+                    mostrarFeedbackExcel('warning', 'Selecciona primero un archivo Excel (.xlsx).', [], null);
+                    return;
+                }
+
+                const tokenInput = form.querySelector('input[name="_token"]');
+                const formData = new FormData();
+                formData.append('archivo_excel', archivo);
+                if (tokenInput) {
+                    formData.append('_token', tokenInput.value);
+                }
+
+                const textoOriginal = btnCargarExcel.innerHTML;
+                btnCargarExcel.disabled = true;
+                btnCargarExcel.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Leyendo...';
+
+                try {
+                    const respuesta = await fetch(btnCargarExcel.dataset.urlImportar, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: formData
+                    });
+
+                    const payload = await respuesta.json().catch(function () { return {}; });
+
+                    if (!respuesta.ok || !payload.ok) {
+                        const listaErrores = [];
+
+                        if (Array.isArray(payload.errores)) {
+                            listaErrores.push.apply(listaErrores, payload.errores);
+                        } else if (payload.errors && typeof payload.errors === 'object') {
+                            Object.values(payload.errors).forEach(function (grupo) {
+                                if (Array.isArray(grupo)) {
+                                    listaErrores.push.apply(listaErrores, grupo);
+                                }
+                            });
+                        } else if (payload.message) {
+                            listaErrores.push(payload.message);
+                        } else {
+                            listaErrores.push('No se pudo procesar el archivo Excel.');
+                        }
+
+                        const sufijo = payload.total_errores && payload.total_errores > listaErrores.length
+                            ? `Se muestran los primeros ${listaErrores.length} de ${payload.total_errores} errores encontrados.`
+                            : 'Corrige el archivo Excel y vuelve a subirlo. No se modificó ninguna calificación.';
+
+                        mostrarFeedbackExcel('danger', 'No se cargó el archivo Excel por errores de validación:', listaErrores, sufijo);
+                        return;
+                    }
+
+                    // Limpiar resaltados previos y rellenar únicamente las celdas presentes en el Excel.
+                    document.querySelectorAll('.input-calificacion.celda-importada').forEach(function (el) {
+                        el.classList.remove('celda-importada');
+                    });
+
+                    const selectores = {
+                        calif_1: '[data-parcial="1"]',
+                        calif_2: '[data-parcial="2"]',
+                        calif_3: '[data-parcial="3"]',
+                        eval_final: '.ef-input'
+                    };
+
+                    const datos = payload.datos || {};
+                    let celdasAplicadas = 0;
+
+                    Object.keys(datos).forEach(function (idAlumno) {
+                        const fila = document.querySelector('tr[data-alumno-row="' + idAlumno + '"]');
+                        if (!fila) {
+                            return;
+                        }
+
+                        const notas = datos[idAlumno];
+                        Object.keys(notas).forEach(function (campo) {
+                            const selector = selectores[campo];
+                            if (!selector) {
+                                return;
+                            }
+
+                            const input = fila.querySelector(selector);
+                            if (!input || (campo === 'eval_final' && input.disabled)) {
+                                return;
+                            }
+
+                            input.value = String(notas[campo]);
+                            input.classList.add('celda-importada');
+                            celdasAplicadas++;
+                        });
+
+                        actualizarFila(fila);
+                    });
+
+                    const alumnosAct = payload.resumen ? payload.resumen.alumnos_actualizados : Object.keys(datos).length;
+                    const advertencias = Array.isArray(payload.advertencias) ? payload.advertencias : [];
+
+                    mostrarFeedbackExcel(
+                        advertencias.length > 0 ? 'warning' : 'success',
+                        `Excel cargado en pantalla: ${celdasAplicadas} calificación(es) rellenadas en ${alumnosAct} alumno(s).`,
+                        advertencias,
+                        'Revisa las casillas resaltadas en naranja y presiona «Guardar Calificaciones» para confirmar los cambios.'
+                    );
+
+                    inputExcel.value = '';
+                } catch (error) {
+                    mostrarFeedbackExcel(
+                        'danger',
+                        'Ocurrió un error de conexión al leer el archivo Excel.',
+                        ['Verifica que tu sesión siga activa e inténtalo de nuevo.'],
+                        null
+                    );
+                } finally {
+                    btnCargarExcel.disabled = false;
+                    btnCargarExcel.innerHTML = textoOriginal;
+                }
+            });
+        }
 
         // Interceptar el envío para mostrar el modal solo si hay ingresos nuevos a EF o pérdida de EF previo
         if (form && !esSoloLectura) {

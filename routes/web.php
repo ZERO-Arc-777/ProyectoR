@@ -429,6 +429,20 @@ Route::middleware(['auth', 'role:2', 'nocache'])
             [MateriaDController::class, 'guardarCalificaciones']
         )->name('docente.materias.guardar');
 
+        Route::get(
+            '/materias/{asignacion}/plantilla-excel',
+            [MateriaDController::class, 'descargarPlantillaExcel']
+        )
+            ->whereNumber('asignacion')
+            ->name('docente.materias.plantilla-excel');
+
+        Route::post(
+            '/materias/{asignacion}/importar-excel',
+            [MateriaDController::class, 'importarExcel']
+        )
+            ->whereNumber('asignacion')
+            ->name('docente.materias.importar-excel');
+
         // HORARIO SEMANAL
         Route::get('/horario', [DocenteHorarioController::class, 'index'])
             ->name('docente.horario');

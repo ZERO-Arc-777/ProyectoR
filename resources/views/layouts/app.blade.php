@@ -9,8 +9,13 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 
     <style>
+
+        input[type="password"]::-ms-reveal,
+        input[type="password"]::-ms-clear {
+            display: none;
+        }
+
         body {
-            /* Fondo degradado oscuro/morado visto en los diseños */
             background: linear-gradient(135deg, #2b2b36 0%, #4a4a5a 50%, #1e1e24 100%);
             background-attachment: fixed;
             color: #ffffff;
@@ -122,7 +127,6 @@
             transition: opacity .25s ease, visibility .25s ease;
         }
 
-        /* Contraste seguro en paneles con menú lateral */
         body.has-sidebar aside {
             color: #ffffff;
         }
@@ -131,7 +135,6 @@
             color: #212529;
         }
 
-        /* Mantiene apariencia de enlace tras remover href para ocultar la vista previa del navegador */
         a[data-sgae-href] {
             cursor: pointer;
         }
@@ -318,6 +321,7 @@
         });
 
         document.addEventListener('DOMContentLoaded', function () {
+
             // 1. MENÚ LATERAL ADAPTATIVO (HAMBURGUESA)
             const sidebar = document.querySelector('aside');
             const toggleBtn = document.getElementById('sgaeMenuToggle');
@@ -479,6 +483,20 @@
                     }
                 });
             }
+
+            // 4. MOSTRAR U OCULTAR CONTRASEÑAS (REUTILIZABLE EN CUALQUIER VISTA)
+            document.querySelectorAll('.toggle-password').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const input = document.getElementById(btn.dataset.target);
+                    const icon = btn.querySelector('i');
+                    if (!input || !icon) return;
+
+                    const mostrar = input.type === 'password';
+                    input.type = mostrar ? 'text' : 'password';
+                    icon.classList.toggle('bi-eye-fill', !mostrar);
+                    icon.classList.toggle('bi-eye-slash-fill', mostrar);
+                });
+            });
         });
     </script>
 </body>

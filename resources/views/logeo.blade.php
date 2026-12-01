@@ -50,12 +50,21 @@
 
                         <div class="mb-4 text-start">
                             <label for="password" class="fw-bold text-dark mb-1 ms-2" style="font-size: 0.9rem;">CONTRASEÑA</label>
-                            <input type="password"
-                                   id="password"
-                                   name="password"
-                                   class="form-control form-control-lg border-0 shadow-sm"
-                                   style="background-color: #d1d5d6; border-radius: 12px;"
-                                   required>
+                            <div class="position-relative">
+                                <input type="password"
+                                    id="password"
+                                    name="password"
+                                    class="form-control form-control-lg border-0 shadow-sm pe-5"
+                                    style="background-color: #d1d5d6; border-radius: 12px;"
+                                    required>
+                                <button type="button"
+                                        class="btn border-0 position-absolute top-50 end-0 translate-middle-y me-1 text-dark opacity-75 toggle-password"
+                                        data-target="password"
+                                        aria-label="Mostrar u ocultar contraseña"
+                                        tabindex="-1">
+                                    <i class="bi bi-eye-fill fs-5"></i>
+                                </button>
+                            </div>
                         </div>
 
                         <button type="submit" class="btn btn-dark btn-lg px-5 fw-bold mb-3 shadow" style="border-radius: 12px; background: linear-gradient(180deg, #4a4a5a, #1a1a1a);">
