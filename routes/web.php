@@ -55,7 +55,7 @@ use App\Http\Controllers\DocumentoPrivadoController;
 |--------------------------------------------------------------------------
 */
 
-// Pantalla principal para seleccionar el rol (cierra sesión activa por seguridad).
+// Pantalla principal para seleccionar el rol (si ya hay sesión activa, redirige al panel correspondiente).
 Route::get('/', [AuthController::class, 'mostrarRoles'])
     ->middleware('nocache')
     ->name('roles');
@@ -66,10 +66,10 @@ Route::get('/login/{rol?}', [AuthController::class, 'mostrarLogin'])
     ->middleware('nocache')
     ->name('login');
 
-// Procesar el inicio de sesión validando estado ACTIVO y coincidencia de rol.
+// Procesar el inicio de sesión validando estado ACTIVO, coincidencia de rol y límite de intentos.
 Route::post('/login/{rol?}', [AuthController::class, 'iniciarSesion'])
     ->whereIn('rol', ['admin', 'docente', 'alumno'])
-    ->middleware('nocache')
+    ->middleware(['nocache', 'throttle:5,1'])
     ->name('login.post');
 
 // RECUPERACIÓN DE CONTRASEÑA (ADMIN, DOCENTE Y ALUMNO)
@@ -87,10 +87,10 @@ Route::get('/restablecer-contrasena/{token}', [PasswordResetController::class, '
     ->name('password.reset');
 
 Route::post('/restablecer-contrasena', [PasswordResetController::class, 'actualizarContrasena'])
-    ->middleware(['nocache', 'throttle:10,15'])
+    ->middleware(['nocache', 'throttle:9,10'])
     ->name('password.update');
 
-    
+
 /*
 |--------------------------------------------------------------------------
 | PORTAL PÚBLICO PARA ASPIRANTES
@@ -119,7 +119,7 @@ Route::prefix('aspirante')->group(function () {
         ->name('aspirante.seguimiento');
 
     Route::post('/seguimiento/{token}/comprobante', [AspiranteController::class, 'subirComprobante'])
-        ->middleware('throttle:10,10')
+        ->middleware('throttle:9,10')
         ->name('aspirante.comprobante.subir');
 
     Route::get('/seguimiento/{token}/ficha-pdf', [AspiranteController::class, 'descargarFichaPdf'])
@@ -134,7 +134,7 @@ Route::prefix('aspirante')->group(function () {
 */
 
 Route::post('/logout', [AuthController::class, 'cerrarSesion'])
-    ->middleware('auth')
+    ->middleware(['auth', 'nocache'])
     ->name('logout.seguro');
 
 

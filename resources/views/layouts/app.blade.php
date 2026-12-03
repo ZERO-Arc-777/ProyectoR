@@ -320,9 +320,66 @@
             }
         });
 
+        // 1. CONFIRMACIÓN AL PRESIONAR "ATRÁS" DESDE EL DASHBOARD
+        // Se registra de inmediato (antes de DOMContentLoaded) para responder más rápido al volver de módulos.
+        (function () {
+            const modalSalirEl = document.getElementById('sgaeModalSalir');
+            if (!modalSalirEl || typeof bootstrap === 'undefined') {
+                return;
+            }
+
+            const modalSalir = new bootstrap.Modal(modalSalirEl);
+            const HASH_GUARD = '#panel';
+
+            const urlBase = function () {
+                return window.location.pathname + window.location.search;
+            };
+
+            const armarCentinela = function () {
+                if (window.location.hash !== HASH_GUARD) {
+                    history.pushState({ sgaeDashboardGuard: true }, '', urlBase() + HASH_GUARD);
+                }
+            };
+
+            // Etiqueta la entrada base del dashboard cuando carga sin el hash centinela
+            if (window.location.hash !== HASH_GUARD) {
+                history.replaceState({ sgaeDashboardBase: true }, '', urlBase());
+            }
+
+            // Arma el centinela con interacción real (antes de navegar a cualquier módulo)
+            // para evitar que Chrome/Edge lo salten al volver con el botón Atrás.
+            ['pointerdown', 'keydown'].forEach(function (evento) {
+                document.addEventListener(evento, function () {
+                    if (!modalSalirEl.classList.contains('show')) {
+                        armarCentinela();
+                    }
+                }, { capture: true });
+            });
+
+            // Al cerrar el modal ("Quedarme aquí", X o Escape), asegura el centinela activo
+            modalSalirEl.addEventListener('hide.bs.modal', function () {
+                armarCentinela();
+            });
+
+            // Al presionar "Atrás" desde #panel hacia la entrada base del dashboard,
+            // rearma el centinela de inmediato y abre el modal.
+            window.addEventListener('popstate', function (event) {
+                const regresoABase = (event.state && event.state.sgaeDashboardBase)
+                    || (window.location.hash === '' && !window.location.href.endsWith('#'));
+
+                if (regresoABase) {
+                    armarCentinela();
+
+                    if (!modalSalirEl.classList.contains('show')) {
+                        modalSalir.show();
+                    }
+                }
+            });
+        })();
+
         document.addEventListener('DOMContentLoaded', function () {
 
-            // 1. MENÚ LATERAL ADAPTATIVO (HAMBURGUESA)
+            // 2. MENÚ LATERAL ADAPTATIVO (HAMBURGUESA)
             const sidebar = document.querySelector('aside');
             const toggleBtn = document.getElementById('sgaeMenuToggle');
             const backdrop = document.getElementById('sgaeSidebarBackdrop');
@@ -371,7 +428,7 @@
                 });
             }
 
-            // 2. OCULTAR VISTA PREVIA DE URL DEL NAVEGADOR EN ENLACES
+            // 3. OCULTAR VISTA PREVIA DE URL DEL NAVEGADOR EN ENLACES
             const prepararEnlaces = function () {
                 document.querySelectorAll('a[href]').forEach(function (enlace) {
                     const href = enlace.getAttribute('href');
@@ -436,53 +493,6 @@
                 event.preventDefault();
                 navegarEnlace(enlace, false);
             });
-
-            // 3. CONFIRMACIÓN AL PRESIONAR "ATRÁS" DESDE EL DASHBOARD
-            const modalSalirEl = document.getElementById('sgaeModalSalir');
-            if (modalSalirEl && typeof bootstrap !== 'undefined') {
-                const modalSalir = new bootstrap.Modal(modalSalirEl);
-                const HASH_GUARD = '#panel';
-
-                const urlBase = function () {
-                    return window.location.pathname + window.location.search;
-                };
-
-                const armarCentinela = function () {
-                    if (window.location.hash !== HASH_GUARD) {
-                        history.pushState({ sgaeDashboardGuard: true }, '', urlBase() + HASH_GUARD);
-                    }
-                };
-
-                // Etiqueta la entrada base del dashboard cuando carga sin el hash centinela
-                if (window.location.hash !== HASH_GUARD) {
-                    history.replaceState({ sgaeDashboardBase: true }, '', urlBase());
-                }
-
-                // Arma el centinela con interacción real (antes de navegar a cualquier módulo)
-                // para evitar que Chrome/Edge lo salten al volver con el botón Atrás.
-                ['pointerdown', 'keydown'].forEach(function (evento) {
-                    document.addEventListener(evento, function () {
-                        if (!modalSalirEl.classList.contains('show')) {
-                            armarCentinela();
-                        }
-                    }, { capture: true });
-                });
-
-                // Al cerrar el modal ("Quedarme aquí", X o Escape), vuelve a armar el centinela
-                modalSalirEl.addEventListener('hide.bs.modal', function () {
-                    armarCentinela();
-                });
-
-                // Al presionar "Atrás" desde #panel hacia la entrada base del dashboard, abre el modal
-                window.addEventListener('popstate', function (event) {
-                    const regresoABase = (event.state && event.state.sgaeDashboardBase)
-                        || (window.location.hash === '' && !window.location.href.endsWith('#'));
-
-                    if (regresoABase && !modalSalirEl.classList.contains('show')) {
-                        modalSalir.show();
-                    }
-                });
-            }
 
             // 4. MOSTRAR U OCULTAR CONTRASEÑAS (REUTILIZABLE EN CUALQUIER VISTA)
             document.querySelectorAll('.toggle-password').forEach(function (btn) {

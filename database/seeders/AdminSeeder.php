@@ -19,23 +19,23 @@ class AdminSeeder extends Seeder
             ['descripcion' => 'Administrador del sistema escolar']
         );
 
-        $rolDocente = Rol::firstOrCreate(
+        Rol::firstOrCreate(
             ['nombre' => 'Docente'],
             ['descripcion' => 'Profesor de la institución']
         );
 
-        $rolAlumno = Rol::firstOrCreate(
+        Rol::firstOrCreate(
             ['nombre' => 'Alumno'],
             ['descripcion' => 'Estudiante inscrito']
         );
 
         User::firstOrCreate(
-            ['correo' => 'admin@prepa5.com'],
+            ['correo' => 'admsgae.prepa5@gmail.com'],
             [
                 'id_rol'     => $rolAdmin->id_rol,
                 'nombre'     => 'Administrador General',
                 'contrasena' => Hash::make('Admin123'),
-                'estado' => 'ACTIVO'
+                'estado'     => 'ACTIVO',
             ]
         );
     }
