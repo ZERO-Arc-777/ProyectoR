@@ -9,6 +9,7 @@ use App\Models\Configuracion;
 use App\Models\HistorialGrupo;
 use App\Models\Materia;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -50,6 +51,21 @@ class PeriodoController
             ? $this->analizarCierre($periodoActual)
             : null;
 
+        // Fecha del último respaldo de BD (para el aviso preventivo previo al cierre)
+        $ultimoRespaldoFecha = null;
+        $diasDesdeRespaldo = null;
+        $ultimoRespaldoRaw = Configuracion::where('clave', 'ultimo_respaldo_bd')->value('valor');
+
+        if (!empty($ultimoRespaldoRaw)) {
+            try {
+                $ultimoRespaldoFecha = Carbon::parse($ultimoRespaldoRaw);
+                $diasDesdeRespaldo = max(0, (int) floor($ultimoRespaldoFecha->diffInDays(now(), false)));
+            } catch (\Throwable $e) {
+                $ultimoRespaldoFecha = null;
+                $diasDesdeRespaldo = null;
+            }
+        }
+
         // Historial de periodos cerrados
         $periodosCerrados = HistorialGrupo::select(
             'periodo',
@@ -72,7 +88,9 @@ class PeriodoController
             'cicloSugerido',
             'anioSugerido',
             'analisis',
-            'periodosCerrados'
+            'periodosCerrados',
+            'ultimoRespaldoFecha',
+            'diasDesdeRespaldo'
         ));
     }
 
@@ -110,11 +128,17 @@ class PeriodoController
                 ['clave' => 'periodo_estado'],
                 ['valor' => 'ABIERTO']
             );
+
+            // Fecha base para iniciar el semáforo de respaldos en el panel administrativo
+            Configuracion::updateOrCreate(
+                ['clave' => 'periodo_apertura_fecha'],
+                ['valor' => now()->toDateTimeString()]
+            );
         });
 
         return redirect()
             ->route('admin.periodo.index')
-            ->with('success', "Nuevo ciclo escolar abierto correctamente: {$nuevoPeriodo}. Ya puedes asignar cargas a los docentes.");
+            ->with('success', "Nuevo ciclo escolar abierto correctamente: {$nuevoPeriodo}. Ya puedes asignar cargas a los docentes y el recordatorio de respaldos quedó activo.");
     }
 
     // ==========================================
@@ -265,8 +289,8 @@ class PeriodoController
             }
 
             // 3. Dar de baja a alumnos que reprobaron Evaluación Final
-            foreach ($analisis['candidatosBaja'] as $item) {
-                $alumno = $item['alumno'];
+            foreach ($analisis['candidatosBaja'] as$item) {
+                $alumno =$item['alumno'];
 
                 HistorialGrupo::updateOrCreate(
                     [
@@ -280,8 +304,7 @@ class PeriodoController
                     ]
                 );
 
-                $alumno->estado = 'BAJA';
-                $alumno->save();
+                $alumno->estado = 'BAJA';$alumno->save();
 
                 $materiasTexto = collect($item['materias_reprobadas'])
                     ->map(fn ($m) => "{$m['materia']} ({$m['nota']})")
@@ -308,7 +331,7 @@ class PeriodoController
         $totalEgresados = count($analisis['alumnosEgresados']);
         $totalBajas = count($analisis['candidatosBaja']);
 
-        $resumenAreas = ($paseSociales + $paseFisico) > 0
+        $resumenAreas = ($paseSociales +$paseFisico) > 0
             ? " | Asignación a 5°: {$paseSociales} Sociales (A), {$paseFisico} Físico-Matemático (B)."
             : '.';
 
@@ -320,7 +343,8 @@ class PeriodoController
                 . "Promovidos: {$totalPromovidos} | Egresados: {$totalEgresados} | Bajas: {$totalBajas}"
                 . $resumenAreas
                 . ' Puedes realizar ajustes manuales de área en Alumnos y abrir el nuevo ciclo escolar.'
-            );
+            )
+            ->with('ciclo_cerrado_respaldo', $periodoActual);
     }
 
     // ==========================================
@@ -347,34 +371,29 @@ class PeriodoController
             ->get()
             ->keyBy(fn ($a) => $a->id_materia . '|' . strtoupper($a->grupo));
 
-        $calificacionesPorAlumno = Calificacion::where('periodo', $periodoActual)
+        $calificacionesPorAlumno = Calificacion::where('periodo',$periodoActual)
             ->get()
             ->groupBy('id_alumno');
 
         $alumnosPromovidos = [];
-        $desglosePromovidos = [];
-        $alumnosEgresados = [];
-        $candidatosBaja = [];
-        $alertasPendientes = [];
+        $desglosePromovidos = [];$alumnosEgresados = [];
+        $candidatosBaja = [];$alertasPendientes = [];
 
-        foreach ($alumnosActivos as $alumno) {
+        foreach ($alumnosActivos as$alumno) {
             // Filtrar solo las materias activas que corresponden al semestre y área/grupo del alumno
-            $materiasSemestre = $materiasPorSemestre
+            $materiasSemestre =$materiasPorSemestre
                 ->get($alumno->semestre, collect())
-                ->filter(fn ($m) => $m->esCompatibleConGrupo((string) $alumno->grupo))
+                ->filter(fn ($m) => $m->esCompatibleConGrupo((string)$alumno->grupo))
                 ->values();
 
-            $nombreAlumno = trim(implode(' ', array_filter([
-                $alumno->apellido_paterno,
-                $alumno->apellido_materno,
-                $alumno->nombres,
+            $nombreAlumno = trim(implode(' ', array_filter([$alumno->apellido_paterno,
+                $alumno->apellido_materno,$alumno->nombres,
             ])));
 
-            if ($materiasSemestre->isEmpty()) {
-                $alertasPendientes[] = [
+            if ($materiasSemestre->isEmpty()) {$alertasPendientes[] = [
                     'matricula' => $alumno->matricula,
                     'alumno'    => $nombreAlumno,
-                    'grupo'     => $alumno->semestre . '° ' . $alumno->grupo,
+                    'grupo'     => $alumno->semestre . '° ' .$alumno->grupo,
                     'materia'   => 'Sin materias activas',
                     'docente'   => 'No asignado',
                     'motivo'    => "No existen materias activas registradas para {$alumno->semestre}° {$alumno->grupo} ({$alumno->etiqueta_area}).",
@@ -382,34 +401,32 @@ class PeriodoController
                 continue;
             }
 
-            $califsAlumno = $calificacionesPorAlumno
+            $califsAlumno =$calificacionesPorAlumno
                 ->get($alumno->id_alumno, collect())
                 ->keyBy('id_materia');
 
             $tienePendiente = false;
             $materiasReprobadas = [];
 
-            foreach ($materiasSemestre as $materia) {
-                $asignacion = $asignaciones->get(
+            foreach ($materiasSemestre as$materia) {
+                $asignacion =$asignaciones->get(
                     $materia->id_materia . '|' . strtoupper($alumno->grupo)
                 );
 
-                $nombreDocente = $asignacion && $asignacion->docente
+                $nombreDocente = $asignacion &&$asignacion->docente
                     ? trim(implode(' ', array_filter([
                         $asignacion->docente->nombres,
-                        $asignacion->docente->apellido_paterno,
-                        $asignacion->docente->apellido_materno,
+                        $asignacion->docente->apellido_paterno,$asignacion->docente->apellido_materno,
                     ])))
                     : 'Sin docente asignado';
 
                 $calif = $califsAlumno->get($materia->id_materia);
 
-                if (!$calif) {
-                    $tienePendiente = true;
+                if (!$calif) {$tienePendiente = true;
                     $alertasPendientes[] = [
                         'matricula' => $alumno->matricula,
                         'alumno'    => $nombreAlumno,
-                        'grupo'     => $alumno->semestre . '° ' . $alumno->grupo,
+                        'grupo'     => $alumno->semestre . '° ' .$alumno->grupo,
                         'materia'   => $materia->nombre,
                         'docente'   => $nombreDocente,
                         'motivo'    => 'Sin calificaciones capturadas',
@@ -422,33 +439,30 @@ class PeriodoController
                 $p3 = $calif->calif_3 !== null ? (int) $calif->calif_3 : null;
                 $ef = $calif->eval_final !== null ? (int) $calif->eval_final : null;
 
-                $capturados = count(array_filter([$p1, $p2, $p3], static fn ($v) => $v !== null));
-                $requiereEF = Calificacion::requiereEvaluacionFinal($p1, $p2, $p3);
+                $capturados = count(array_filter([$p1, $p2,$p3], static fn ($v) =>$v !== null));
+                $requiereEF = Calificacion::requiereEvaluacionFinal($p1, $p2,$p3);
 
                 if ($requiereEF) {
-                    if ($ef === null) {
-                        $tienePendiente = true;
+                    if ($ef === null) {$tienePendiente = true;
                         $alertasPendientes[] = [
                             'matricula' => $alumno->matricula,
                             'alumno'    => $nombreAlumno,
-                            'grupo'     => $alumno->semestre . '° ' . $alumno->grupo,
+                            'grupo'     => $alumno->semestre . '° ' .$alumno->grupo,
                             'materia'   => $materia->nombre,
                             'docente'   => $nombreDocente,
                             'motivo'    => 'Falta capturar Evaluación Final',
                         ];
-                    } elseif ($ef < 6) {
-                        $materiasReprobadas[] = [
+                    } elseif ($ef < 6) {$materiasReprobadas[] = [
                             'materia' => $materia->nombre,
                             'nota'    => $ef,
                         ];
                     }
                 } else {
-                    if ($capturados < 3) {
-                        $tienePendiente = true;
+                    if ($capturados < 3) {$tienePendiente = true;
                         $alertasPendientes[] = [
                             'matricula' => $alumno->matricula,
                             'alumno'    => $nombreAlumno,
-                            'grupo'     => $alumno->semestre . '° ' . $alumno->grupo,
+                            'grupo'     => $alumno->semestre . '° ' .$alumno->grupo,
                             'materia'   => $materia->nombre,
                             'docente'   => $nombreDocente,
                             'motivo'    => "Faltan parciales por capturar ({$capturados}/3)",
@@ -461,18 +475,17 @@ class PeriodoController
                 continue;
             }
 
-            if (count($materiasReprobadas) > 0) {
-                $candidatosBaja[] = [
+            if (count($materiasReprobadas) > 0) {$candidatosBaja[] = [
                     'alumno'              => $alumno,
                     'matricula'           => $alumno->matricula,
                     'nombre'              => $nombreAlumno,
-                    'grupo'               => $alumno->semestre . '° ' . $alumno->grupo,
+                    'grupo'               => $alumno->semestre . '° ' .$alumno->grupo,
                     'materias_reprobadas' => $materiasReprobadas,
                 ];
             } elseif ((int) $alumno->semestre >= 6) {
-                $alumnosEgresados[] = $alumno;
+                $alumnosEgresados[] =$alumno;
             } else {
-                $alumnosPromovidos[] = $alumno;
+                $alumnosPromovidos[] =$alumno;
                 $claveTransicion = $alumno->semestre . '° → ' . ($alumno->semestre + 1) . '°';
                 $desglosePromovidos[$claveTransicion] = ($desglosePromovidos[$claveTransicion] ?? 0) + 1;
             }
@@ -492,10 +505,10 @@ class PeriodoController
     private function validarYFormatearPeriodo(Request $request): string
     {
         $anioActual = (int) now()->year;
-        $anioMinimo = $anioActual - 5;
-        $anioMaximo = $anioActual + 10;
+        $anioMinimo =$anioActual - 5;
+        $anioMaximo =$anioActual + 10;
 
-        $datos = $request->validate([
+        $datos =$request->validate([
             'ciclo' => ['required', 'string', Rule::in(self::CICLOS_PERMITIDOS)],
             'anio'  => ['required', 'integer', "between:{$anioMinimo},{$anioMaximo}"],
         ], [
@@ -517,22 +530,22 @@ class PeriodoController
     {
         $estado = Configuracion::where('clave', 'periodo_estado')->value('valor');
 
-        if ($estado === 'ABIERTO' || $estado === 'CERRADO') {
+        if ($estado === 'ABIERTO' ||$estado === 'CERRADO') {
             return $estado;
         }
 
         return $periodoActual !== '' ? 'ABIERTO' : 'CERRADO';
     }
 
-    private function sugerirSiguienteCiclo(string $periodoActual, int $anioActual): array
+    private function sugerirSiguienteCiclo(string $periodoActual, int$anioActual): array
     {
-        if (preg_match('/^(Enero - Junio|Agosto - Diciembre)\s+(\d{4})$/', $periodoActual, $m)) {
-            $cicloPrev = $m[1];
-            $anioPrev = (int) $m[2];
+        if (preg_match('/^(Enero - Junio|Agosto - Diciembre)\s+(\d{4})$/', $periodoActual,$m)) {
+            $cicloPrev =$m[1];
+            $anioPrev = (int)$m[2];
 
             return $cicloPrev === 'Agosto - Diciembre'
                 ? ['Enero - Junio', $anioPrev + 1]
-                : ['Agosto - Diciembre', $anioPrev];
+                : ['Agosto - Diciembre',$anioPrev];
         }
 
         return now()->month <= 6

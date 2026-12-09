@@ -26,6 +26,14 @@
         'fecha_inicio' => $fechaInicio !== '' ? $fechaInicio : null,
         'fecha_fin'    => $fechaFin !== '' ? $fechaFin : null,
     ], fn ($v) => $v !== null);
+
+    // Fechas seguras para los atajos del modal de Reporte PDF (siempre dentro de [fechaMinimaReporte, hoy] y <= 180 días)
+    $limite180Inicio = max($fechaMinimaReporte, now()->subDays(179)->toDateString());
+    $atajoMesInicio = min(max($fechaMinimaReporte, $inicioMes), $hoy);
+    $reporteInicioDefault = old('reporte_fecha_inicio', $atajoMesInicio);
+    $reporteFinDefault = old('reporte_fecha_fin', $hoy);
+    $reporteServicioDefault = old('reporte_id_servicio', '');
+    $abrirModalReporte = $errors->reportePdf->any();
 @endphp
 
 <style>
@@ -193,9 +201,26 @@
         <main class="col-12 col-md-9 col-lg-10 p-4 p-lg-5">
 
             <!-- ENCABEZADO -->
-            <div class="mb-4">
-                <h2 class="fw-bold mb-1 text-dark">Seguimiento de Pagos</h2>
-                <p class="admin-muted mb-0">Gestiona las solicitudes de pago y consulta el historial por fechas.</p>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                <div>
+                    <h2 class="fw-bold mb-1 text-dark">Seguimiento de Pagos</h2>
+                    <p class="admin-muted mb-0">Gestiona las solicitudes de pago y consulta el historial por fechas.</p>
+                </div>
+
+                <div class="d-flex flex-column align-items-sm-end">
+                    <button type="button"
+                            class="btn btn-success fw-bold px-3 py-2 shadow-sm text-nowrap"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalReporteIngresos"
+                            {{ $hayPagosAcreditados ? '' : 'disabled' }}
+                            title="{{ $hayPagosAcreditados ? 'Generar Reporte Administrativo de Ingresos en PDF' : 'Aún no existen pagos acreditados para generar el reporte' }}">
+                        <i class="bi bi-file-earmark-pdf-fill me-2"></i>
+                        Reporte de Ingresos (PDF)
+                    </button>
+                    @if(!$hayPagosAcreditados)
+                        <small class="text-muted mt-1">Disponible al acreditar el primer pago</small>
+                    @endif
+                </div>
             </div>
 
             @if(session('success'))
@@ -495,4 +520,244 @@
         </main>
     </div>
 </div>
+
+{{-- MODAL: REPORTE ADMINISTRATIVO DE INGRESOS (PDF) --}}
+@if($hayPagosAcreditados)
+<div class="modal fade" id="modalReporteIngresos" tabindex="-1" aria-labelledby="modalReporteIngresosLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white">
+                <h6 class="modal-title fw-bold" id="modalReporteIngresosLabel">
+                    <i class="bi bi-file-earmark-pdf-fill text-success me-2"></i>
+                    Reporte Administrativo de Ingresos (PDF)
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+
+            <form action="{{ route('admin.pagos.reporte.pdf') }}" method="POST" id="formReporteIngresos">
+                @csrf
+                <div class="modal-body text-dark p-4">
+                    <p class="small text-muted mb-3">
+                        Genera un corte oficial en PDF únicamente con las solicitudes en estado <strong class="text-success">PAGADA</strong> dentro del intervalo seleccionado, incluyendo resumen por concepto y desglose de folios.
+                    </p>
+
+                    @if($errors->reportePdf->any())
+                        <div class="alert alert-danger border-0 rounded-3 py-2 px-3 small fw-semibold mb-3">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                            <ul class="mb-0 ps-3 mt-1">
+                                @foreach($errors->reportePdf->all() as $errorPdf)
+                                    <li>{{ $errorPdf }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    {{-- ATAJOS RÁPIDOS DE RANGO --}}
+                    <div class="mb-3">
+                        <span class="d-block small fw-bold text-muted mb-2">Atajos rápidos de intervalo:</span>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-dark rounded-pill px-3 js-atajo-reporte"
+                                    data-inicio="{{ $hoy }}"
+                                    data-fin="{{ $hoy }}">
+                                Hoy
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-dark rounded-pill px-3 js-atajo-reporte"
+                                    data-inicio="{{ $atajoMesInicio }}"
+                                    data-fin="{{ $hoy }}">
+                                Este mes
+                            </button>
+                            @if($fechaInicioCicloReporte)
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-dark rounded-pill px-3 js-atajo-reporte"
+                                        data-inicio="{{ $fechaInicioCicloReporte }}"
+                                        data-fin="{{ $hoy }}">
+                                    Ciclo actual{{ $periodoActualReporte !== '' ? " ({$periodoActualReporte})" : '' }}
+                                </button>
+                            @endif
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-dark rounded-pill px-3 js-atajo-reporte"
+                                    data-inicio="{{ $limite180Inicio }}"
+                                    data-fin="{{ $hoy }}">
+                                Últimos 180 días
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label for="rep_fecha_inicio" class="form-label small fw-bold mb-1">
+                                Fecha de pago inicial <span class="text-danger">*</span>
+                            </label>
+                            <input type="date"
+                                   id="rep_fecha_inicio"
+                                   name="reporte_fecha_inicio"
+                                   value="{{ $reporteInicioDefault }}"
+                                   min="{{ $fechaMinimaReporte }}"
+                                   max="{{ $hoy }}"
+                                   class="form-control"
+                                   required>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="rep_fecha_fin" class="form-label small fw-bold mb-1">
+                                Fecha de pago final <span class="text-danger">*</span>
+                            </label>
+                            <input type="date"
+                                   id="rep_fecha_fin"
+                                   name="reporte_fecha_fin"
+                                   value="{{ $reporteFinDefault }}"
+                                   min="{{ $fechaMinimaReporte }}"
+                                   max="{{ $hoy }}"
+                                   class="form-control"
+                                   required>
+                        </div>
+
+                        <div class="col-12">
+                            <label for="rep_id_servicio" class="form-label small fw-bold mb-1">
+                                Filtrar por servicio (opcional)
+                            </label>
+                            <select name="reporte_id_servicio" id="rep_id_servicio" class="form-select">
+                                <option value="">Todos los servicios acreditados</option>
+                                @foreach($serviciosCatalogo as $srv)
+                                    <option value="{{ $srv->id_servicio }}"
+                                            {{ (string) $reporteServicioDefault === (string) $srv->id_servicio ? 'selected' : '' }}>
+                                        {{ $srv->articulo ? "[{$srv->articulo}] " : '' }}{{ \Illuminate\Support\Str::limit($srv->concepto, 95) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <div class="form-text">
+                                Si eliges un servicio específico, el PDF contabilizará únicamente el monto de ese concepto en cada folio.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-light border rounded-3 px-3 py-2 mt-3 small">
+                        <span class="text-muted">
+                            <i class="bi bi-shield-check text-success me-1"></i>
+                            Rango disponible: <strong>{{ \Carbon\Carbon::parse($fechaMinimaReporte)->format('d/m/Y') }}</strong> a <strong>{{ \Carbon\Carbon::parse($hoy)->format('d/m/Y') }}</strong> · Máximo <strong>180 días</strong>.
+                        </span>
+                        <span id="badgeDiasReporte" class="badge bg-dark rounded-pill"></span>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success fw-bold px-4" id="btnDescargarReportePdf">
+                        <i class="bi bi-download me-1"></i>
+                        <span id="txtDescargarReportePdf">Descargar PDF</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const MAX_DIAS = 180;
+        const MIN_GLOBAL = @json($fechaMinimaReporte);
+        const MAX_GLOBAL = @json($hoy);
+        const inputInicio = document.getElementById('rep_fecha_inicio');
+        const inputFin = document.getElementById('rep_fecha_fin');
+        const badgeDias = document.getElementById('badgeDiasReporte');
+        const btnDescargar = document.getElementById('btnDescargarReportePdf');
+        const txtDescargar = document.getElementById('txtDescargarReportePdf');
+        const formReporte = document.getElementById('formReporteIngresos');
+
+        function parseIso(str) {
+            if (!str) return null;
+            const p = str.split('-').map(Number);
+            if (p.length !== 3) return null;
+            return new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+        }
+
+        function formatIso(dateObj) {
+            const y = dateObj.getUTCFullYear();
+            const m = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getUTCDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function sincronizarLimites() {
+            if (!inputInicio || !inputFin) return;
+
+            const inicio = parseIso(inputInicio.value);
+            const maxGlobalDate = parseIso(MAX_GLOBAL);
+
+            if (inicio) {
+                inputFin.min = inputInicio.value;
+
+                const topeDesdeInicio = new Date(inicio.getTime());
+                topeDesdeInicio.setUTCDate(topeDesdeInicio.getUTCDate() + (MAX_DIAS - 1));
+
+                const maxPermitidoFin = topeDesdeInicio < maxGlobalDate ? topeDesdeInicio : maxGlobalDate;
+                const maxPermitidoFinStr = formatIso(maxPermitidoFin);
+                inputFin.max = maxPermitidoFinStr;
+
+                if (!inputFin.value || inputFin.value < inputInicio.value) {
+                    inputFin.value = inputInicio.value;
+                } else if (inputFin.value > maxPermitidoFinStr) {
+                    inputFin.value = maxPermitidoFinStr;
+                }
+            } else {
+                inputFin.min = MIN_GLOBAL;
+                inputFin.max = MAX_GLOBAL;
+            }
+
+            const dIni = parseIso(inputInicio.value);
+            const dFin = parseIso(inputFin.value);
+
+            if (badgeDias && dIni && dFin) {
+                const dias = Math.round((dFin - dIni) / 86400000) + 1;
+                if (dias >= 1 && dias <= MAX_DIAS) {
+                    badgeDias.className = 'badge bg-success rounded-pill';
+                    badgeDias.textContent = `${dias} ${dias === 1 ? 'día' : 'días'} de ${MAX_DIAS} máx.`;
+                } else {
+                    badgeDias.className = 'badge bg-danger rounded-pill';
+                    badgeDias.textContent = 'Intervalo inválido';
+                }
+            }
+        }
+
+        if (inputInicio && inputFin) {
+            inputInicio.addEventListener('change', sincronizarLimites);
+            inputFin.addEventListener('change', sincronizarLimites);
+            sincronizarLimites();
+        }
+
+        document.querySelectorAll('.js-atajo-reporte').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (inputInicio && inputFin) {
+                    inputInicio.value = btn.dataset.inicio;
+                    inputFin.value = btn.dataset.fin;
+                    sincronizarLimites();
+                }
+            });
+        });
+
+        if (formReporte && btnDescargar && txtDescargar) {
+            formReporte.addEventListener('submit', function () {
+                const original = txtDescargar.textContent;
+                btnDescargar.disabled = true;
+                txtDescargar.textContent = 'Generando PDF...';
+
+                setTimeout(function () {
+                    btnDescargar.disabled = false;
+                    txtDescargar.textContent = original;
+                }, 3000);
+            });
+        }
+
+        @if($abrirModalReporte)
+            const modalEl = document.getElementById('modalReporteIngresos');
+            if (modalEl && typeof bootstrap !== 'undefined') {
+                new bootstrap.Modal(modalEl).show();
+            }
+        @endif
+    });
+</script>
+@endif
+
 @endsection

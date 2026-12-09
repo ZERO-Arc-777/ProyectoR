@@ -45,6 +45,78 @@
         || $documentosPendientes > 0
         || $aspirantesPorValidar > 0
         || $aspirantesAlertasEdad > 0;
+
+    // SEMÁFORO DE RESPALDOS VINCULADO AL PERIODO ESCOLAR
+    // Verde: 0 a 7 días | Amarillo: 8 a 14 días | Rojo: 15 días o más
+    $configsRespaldo = \Illuminate\Support\Facades\DB::table('configuraciones')
+        ->whereIn('clave', ['periodo_actual', 'periodo_estado', 'periodo_apertura_fecha', 'ultimo_respaldo_bd'])
+        ->get()
+        ->keyBy('clave');
+
+    $periodoActualCfg = trim((string) optional($configsRespaldo->get('periodo_actual'))->valor);
+    $periodoEstadoCfg = (string) optional($configsRespaldo->get('periodo_estado'))->valor;
+    if ($periodoEstadoCfg !== 'ABIERTO' && $periodoEstadoCfg !== 'CERRADO') {
+        $periodoEstadoCfg = $periodoActualCfg !== '' ? 'ABIERTO' : 'CERRADO';
+    }
+
+    $mostrarSemaforoRespaldo = ($periodoEstadoCfg === 'ABIERTO' && $periodoActualCfg !== '');
+
+    $ultimoRespaldoFecha = null;
+    $rawUltimoRespaldo = optional($configsRespaldo->get('ultimo_respaldo_bd'))->valor;
+    if (!empty($rawUltimoRespaldo)) {
+        try {
+            $ultimoRespaldoFecha = \Illuminate\Support\Carbon::parse($rawUltimoRespaldo);
+        } catch (\Throwable $e) {
+            $ultimoRespaldoFecha = null;
+        }
+    }
+
+    $fechaAperturaPeriodo = null;
+    $rawApertura = optional($configsRespaldo->get('periodo_apertura_fecha'))->valor;
+    if (!empty($rawApertura)) {
+        try {
+            $fechaAperturaPeriodo = \Illuminate\Support\Carbon::parse($rawApertura);
+        } catch (\Throwable $e) {
+            $fechaAperturaPeriodo = null;
+        }
+    } elseif ($configsRespaldo->has('periodo_actual') && !empty($configsRespaldo->get('periodo_actual')->updated_at)) {
+        try {
+            $fechaAperturaPeriodo = \Illuminate\Support\Carbon::parse($configsRespaldo->get('periodo_actual')->updated_at);
+        } catch (\Throwable $e) {
+            $fechaAperturaPeriodo = now();
+        }
+    } else {
+        $fechaAperturaPeriodo = now();
+    }
+
+    $fechaReferenciaRespaldo = $ultimoRespaldoFecha ?? $fechaAperturaPeriodo;
+    $diasTranscurridosRespaldo = max(0, (int) floor($fechaReferenciaRespaldo->diffInDays(now(), false)));
+
+    if ($diasTranscurridosRespaldo <= 7) {
+        $semaforoNivel = 'verde';
+        $semaforoClaseAlerta = 'alert-success';
+        $semaforoBorde = '#198754';
+        $semaforoIcono = 'bi-shield-check text-success';
+        $semaforoBadge = 'bg-success';
+        $semaforoEtiqueta = 'Estado óptimo (0–7 días)';
+        $semaforoBtnClase = 'btn-success';
+    } elseif ($diasTranscurridosRespaldo <= 14) {
+        $semaforoNivel = 'amarillo';
+        $semaforoClaseAlerta = 'alert-warning';
+        $semaforoBorde = '#ffc107';
+        $semaforoIcono = 'bi-database-exclamation text-warning-emphasis';
+        $semaforoBadge = 'bg-warning text-dark';
+        $semaforoEtiqueta = 'Respaldo preventivo (8–14 días)';
+        $semaforoBtnClase = 'btn-dark';
+    } else {
+        $semaforoNivel = 'rojo';
+        $semaforoClaseAlerta = 'alert-danger';
+        $semaforoBorde = '#dc3545';
+        $semaforoIcono = 'bi-exclamation-octagon-fill text-danger';
+        $semaforoBadge = 'bg-danger';
+        $semaforoEtiqueta = 'Respaldo vencido (15+ días)';
+        $semaforoBtnClase = 'btn-danger';
+    }
 @endphp
 
 <style>
@@ -153,13 +225,49 @@
     .admin-muted { color: #6c757d; }
 
     .admin-status {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
         background: rgba(25, 135, 84, .15);
         color: #198754;
         border-radius: 30px;
         padding: 6px 12px;
         font-size: .78rem;
         font-weight: 600;
+    }
+
+    .admin-backup-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #212529;
+        color: #ffffff;
+        border: 1px solid #343a40;
+        border-radius: 30px;
+        padding: 6px 14px;
+        font-size: .78rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background .2s, border-color .2s, transform .15s;
+    }
+
+    .admin-backup-btn i {
+        color: #20c997;
+        font-size: .92rem;
+    }
+
+    .admin-backup-btn:hover {
+        background: #198754;
+        border-color: #198754;
+        color: #ffffff;
+    }
+
+    .admin-backup-btn:hover i {
+        color: #ffffff;
+    }
+
+    .admin-backup-btn:disabled {
+        opacity: .75;
+        cursor: wait;
     }
 
     .admin-logout { color: #ffb3b9; }
@@ -266,11 +374,84 @@
                     <h2 class="fw-bold mb-1 text-dark">{{ $saludo }}, {{ Auth::user()->nombre ?? 'ADMIN' }}</h2>
                     <p class="admin-muted mb-0">Bienvenido al Sistema de Gestión Escolar</p>
                 </div>
-                <span class="admin-status">
-                    <i class="bi bi-circle-fill me-1" style="font-size: .5rem;"></i>
-                    Módulo Administrativo
-                </span>
+
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <form action="{{ route('admin.respaldo.descargar') }}" method="POST" class="m-0 js-form-respaldo-bd" id="formRespaldoBd">
+                        @csrf
+                        <button type="submit"
+                                id="btnRespaldoBd"
+                                class="admin-backup-btn"
+                                title="Descargar copia completa de la base de datos en formato .sql">
+                            <i class="bi bi-database-down"></i>
+                            <span id="txtRespaldoBd">Respaldar BD (.sql)</span>
+                        </button>
+                    </form>
+
+                    <span class="admin-status">
+                        <i class="bi bi-circle-fill me-1" style="font-size: .5rem;"></i>
+                        Módulo Administrativo
+                    </span>
+                </div>
             </div>
+
+            {{-- SEMÁFORO DE RESPALDO DE BASE DE DATOS --}}
+            @if ($mostrarSemaforoRespaldo)
+                <div id="alertaSemaforoRespaldo"
+                     class="alert {{ $semaforoClaseAlerta }} border-0 shadow-sm rounded-4 p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3 text-dark"
+                     style="border-left: 5px solid {{ $semaforoBorde }} !important;">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="fs-4 lh-1 mt-1">
+                            <i id="iconoSemaforoRespaldo" class="bi {{ $semaforoIcono }}"></i>
+                        </div>
+                        <div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <h6 class="fw-bold mb-0">Control de respaldo de base de datos</h6>
+                                <span id="badgeSemaforoRespaldo" class="badge {{ $semaforoBadge }} rounded-pill">
+                                    {{ $semaforoEtiqueta }}
+                                </span>
+                            </div>
+
+                            <p class="mb-0 small text-secondary" id="textoSemaforoRespaldo">
+                                @if ($ultimoRespaldoFecha === null)
+                                    @if ($semaforoNivel === 'verde')
+                                        El ciclo <strong>{{ $periodoActualCfg }}</strong> está activo (día {{ $diasTranscurridosRespaldo }}). Recuerda que puedes descargar un respaldo en <code>.sql</code> en cualquier momento; se recomienda hacerlo cada <strong>14 días</strong>.
+                                    @elseif ($semaforoNivel === 'amarillo')
+                                        El ciclo <strong>{{ $periodoActualCfg }}</strong> lleva <strong>{{ $diasTranscurridosRespaldo }} días</strong> sin un respaldo inicial. Descarga una copia <code>.sql</code> antes de cumplir los 14 días.
+                                    @else
+                                        El ciclo <strong>{{ $periodoActualCfg }}</strong> acumula <strong>{{ $diasTranscurridosRespaldo }} días</strong> sin ningún respaldo registrado. Descarga una copia <code>.sql</code> cuanto antes para proteger la información escolar.
+                                    @endif
+                                @else
+                                    @if ($semaforoNivel === 'verde')
+                                        Último respaldo realizado {{ $diasTranscurridosRespaldo === 0 ? 'hoy' : "hace {$diasTranscurridosRespaldo} día(s)" }} ({{ $ultimoRespaldoFecha->format('d/m/Y H:i') }}). Tu base de datos se encuentra al día.
+                                    @elseif ($semaforoNivel === 'amarillo')
+                                        Han pasado <strong>{{ $diasTranscurridosRespaldo }} días</strong> desde el último respaldo ({{ $ultimoRespaldoFecha->format('d/m/Y H:i') }}). Te recomendamos descargar una nueva copia esta semana.
+                                    @else
+                                        Han pasado <strong>{{ $diasTranscurridosRespaldo }} días</strong> desde el último respaldo ({{ $ultimoRespaldoFecha->format('d/m/Y H:i') }}). Se superó el límite de 14 días; descarga una copia <code>.sql</code> de inmediato.
+                                    @endif
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <form action="{{ route('admin.respaldo.descargar') }}" method="POST" class="m-0 js-form-respaldo-bd">
+                            @csrf
+                            <button type="submit"
+                                    id="btnSemaforoRespaldo"
+                                    class="btn {{ $semaforoBtnClase }} btn-sm rounded-pill px-3 fw-bold">
+                                <i class="bi bi-database-down me-1"></i>
+                                <span>Descargar respaldo (.sql)</span>
+                            </button>
+                        </form>
+                        @if ($semaforoNivel === 'verde')
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="alert"
+                                    aria-label="Ocultar aviso"></button>
+                        @endif
+                    </div>
+                </div>
+            @endif
 
             <div class="row g-4 mb-5">
 
@@ -446,4 +627,57 @@
         </main>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const formsRespaldo = document.querySelectorAll('.js-form-respaldo-bd');
+        const alerta = document.getElementById('alertaSemaforoRespaldo');
+        const icono = document.getElementById('iconoSemaforoRespaldo');
+        const badge = document.getElementById('badgeSemaforoRespaldo');
+        const texto = document.getElementById('textoSemaforoRespaldo');
+        const btnSemaforo = document.getElementById('btnSemaforoRespaldo');
+
+        formsRespaldo.forEach(function (form) {
+            form.addEventListener('submit', function () {
+                const btn = form.querySelector('button[type="submit"]');
+                const span = btn ? btn.querySelector('span') : null;
+                const textoOriginal = span ? span.textContent : '';
+
+                if (btn && span) {
+                    btn.disabled = true;
+                    span.textContent = 'Generando...';
+
+                    setTimeout(function () {
+                        btn.disabled = false;
+                        span.textContent = textoOriginal;
+                    }, 3000);
+                }
+
+                if (alerta) {
+                    alerta.classList.remove('alert-warning', 'alert-danger');
+                    alerta.classList.add('alert-success');
+                    alerta.style.borderLeft = '5px solid #198754';
+                }
+
+                if (icono) {
+                    icono.className = 'bi bi-shield-check text-success';
+                }
+
+                if (badge) {
+                    badge.className = 'badge bg-success rounded-pill';
+                    badge.textContent = 'Estado óptimo (0–7 días)';
+                }
+
+                if (btnSemaforo) {
+                    btnSemaforo.classList.remove('btn-dark', 'btn-danger');
+                    btnSemaforo.classList.add('btn-success');
+                }
+
+                if (texto) {
+                    texto.textContent = 'Respaldo generado hoy correctamente. Tu base de datos se encuentra al día; el aviso pasará a preventivo en 8 días.';
+                }
+            });
+        });
+    });
+</script>
 @endsection

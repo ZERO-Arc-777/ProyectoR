@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\ExpedienteController;
 use App\Http\Controllers\Admin\PeriodoController;
 use App\Http\Controllers\Admin\AspiranteController as AdminAspiranteController;
 use App\Http\Controllers\Admin\HorarioController as AdminHorarioController;
+use App\Http\Controllers\Admin\RespaldoController;
 
 // ==========================================
 // CONTROLADORES DE ALUMNOS
@@ -153,6 +154,11 @@ Route::middleware(['auth', 'role:1', 'nocache'])
             return view('admin.dashboard');
         })->name('admin.dashboard');
 
+        // RESPALDO DE BASE DE DATOS (.SQL)
+        Route::post('/respaldo-bd', [RespaldoController::class, 'descargar'])
+            ->middleware('throttle:5,5')
+            ->name('admin.respaldo.descargar');
+
         // ASPIRANTES
         Route::get('/aspirantes', [AdminAspiranteController::class, 'index'])
             ->name('admin.aspirantes');
@@ -278,6 +284,10 @@ Route::middleware(['auth', 'role:1', 'nocache'])
         // PAGOS
         Route::get('/pagos', [PagoController::class, 'index'])
             ->name('admin.pagos');
+
+        Route::post('/pagos/reporte-ingresos', [PagoController::class, 'descargarReporteIngresos'])
+            ->middleware('throttle:10,5')
+            ->name('admin.pagos.reporte.pdf');
 
         Route::put('/pagos/{id_solicitud}/estado', [PagoController::class, 'updateEstado'])
             ->whereNumber('id_solicitud')

@@ -4,12 +4,18 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\Servicio;
 use App\Models\Solicitud;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 class PagoController
 {
+    private const MAX_DIAS_REPORTE = 180;
+
     public function index(Request $request)
     {
         $filtros = $request->validate(
@@ -79,6 +85,40 @@ class PagoController
             ->paginate(10)
             ->withQueryString();
 
+        // Metadatos para el modal de Reporte Administrativo de Ingresos (PDF)
+        $serviciosCatalogo = Servicio::orderBy('id_servicio', 'asc')
+            ->get(['id_servicio', 'articulo', 'concepto']);
+
+        $hoyStr = now()->toDateString();
+        $primerPagoRaw = Solicitud::where('estado', 'PAGADA')
+            ->whereNotNull('fecha_pago')
+            ->min('fecha_pago');
+
+        $hayPagosAcreditados = !is_null($primerPagoRaw);
+        $fechaMinimaReporte = $hayPagosAcreditados
+            ? min(Carbon::parse($primerPagoRaw)->toDateString(), $hoyStr)
+            : $hoyStr;
+
+        $configsPeriodo = DB::table('configuraciones')
+            ->whereIn('clave', ['periodo_actual', 'periodo_apertura_fecha'])
+            ->pluck('valor', 'clave');
+
+        $periodoActualReporte = trim((string) ($configsPeriodo['periodo_actual'] ?? ''));
+        $fechaInicioCicloReporte = null;
+
+        if (!empty($configsPeriodo['periodo_apertura_fecha'])) {
+            try {
+                $aperturaStr = Carbon::parse($configsPeriodo['periodo_apertura_fecha'])->toDateString();
+                $limite180Str = now()->subDays(self::MAX_DIAS_REPORTE - 1)->toDateString();
+                $fechaInicioCicloReporte = min(
+                    max($aperturaStr, $fechaMinimaReporte, $limite180Str),
+                    $hoyStr
+                );
+            } catch (\Throwable $e) {
+                $fechaInicioCicloReporte = null;
+            }
+        }
+
         return view('admin.pagos.index', compact(
             'solicitudes',
             'buscar',
@@ -86,7 +126,12 @@ class PagoController
             'tipoFecha',
             'fechaInicio',
             'fechaFin',
-            'resumen'
+            'resumen',
+            'serviciosCatalogo',
+            'hayPagosAcreditados',
+            'fechaMinimaReporte',
+            'fechaInicioCicloReporte',
+            'periodoActualReporte'
         ));
     }
 
@@ -113,6 +158,194 @@ class PagoController
 
         return redirect()->back()
             ->with('success', 'El estado del folio ' . $solicitud->folio . ' ha sido actualizado a ' . $nuevoEstado . '.');
+    }
+
+    // ==========================================
+    // REPORTE ADMINISTRATIVO DE INGRESOS (PDF)
+    // ==========================================
+
+    public function descargarReporteIngresos(Request $request)
+    {
+        $primerPagoRaw = Solicitud::where('estado', 'PAGADA')
+            ->whereNotNull('fecha_pago')
+            ->min('fecha_pago');
+
+        if (is_null($primerPagoRaw)) {
+            return redirect()
+                ->route('admin.pagos')
+                ->with('error', 'Aún no existen pagos acreditados para generar el Reporte Administrativo de Ingresos.');
+        }
+
+        $hoyStr = now()->toDateString();
+        $fechaMinima = min(Carbon::parse($primerPagoRaw)->toDateString(), $hoyStr);
+        $fechaMinimaFormateada = Carbon::parse($fechaMinima)->format('d/m/Y');
+
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'reporte_fecha_inicio' => ['required', 'date', "after_or_equal:{$fechaMinima}", 'before_or_equal:today'],
+                'reporte_fecha_fin'    => ['required', 'date', 'after_or_equal:reporte_fecha_inicio', 'before_or_equal:today'],
+                'reporte_id_servicio'  => ['nullable', 'integer', 'exists:servicios,id_servicio'],
+            ],
+            [
+                'reporte_fecha_inicio.required'       => 'Selecciona la fecha inicial del reporte.',
+                'reporte_fecha_inicio.date'           => 'La fecha inicial del reporte no es válida.',
+                'reporte_fecha_inicio.after_or_equal' => "La fecha inicial no puede ser anterior al primer pago registrado ({$fechaMinimaFormateada}).",
+                'reporte_fecha_inicio.before_or_equal'=> 'La fecha inicial no puede ser posterior al día de hoy.',
+                'reporte_fecha_fin.required'          => 'Selecciona la fecha final del reporte.',
+                'reporte_fecha_fin.date'              => 'La fecha final del reporte no es válida.',
+                'reporte_fecha_fin.after_or_equal'    => 'La fecha final debe ser igual o posterior a la fecha inicial.',
+                'reporte_fecha_fin.before_or_equal'   => 'La fecha final no puede ser posterior al día de hoy.',
+                'reporte_id_servicio.integer'         => 'El servicio seleccionado no es válido.',
+                'reporte_id_servicio.exists'          => 'El servicio seleccionado no existe en el catálogo.',
+            ]
+        );
+
+        if ($validator->fails()) {
+            return redirect()
+                ->back()
+                ->withErrors($validator, 'reportePdf')
+                ->withInput();
+        }
+
+        $datos = $validator->validated();
+        $inicio = Carbon::parse($datos['reporte_fecha_inicio'])->startOfDay();
+        $fin = Carbon::parse($datos['reporte_fecha_fin'])->endOfDay();
+
+        // Intervalo máximo estricto de 180 días naturales (inclusive)
+        $diasCalendario = (int) $inicio->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay(), false) + 1;
+        if ($diasCalendario > self::MAX_DIAS_REPORTE) {
+            return redirect()
+                ->back()
+                ->withErrors([
+                    'reporte_fecha_fin' => 'El intervalo seleccionado (' . $diasCalendario . ' días) supera el máximo permitido de ' . self::MAX_DIAS_REPORTE . ' días por reporte.',
+                ], 'reportePdf')
+                ->withInput();
+        }
+
+        $idServicio = !empty($datos['reporte_id_servicio']) ? (int) $datos['reporte_id_servicio'] : null;
+        $servicioFiltrado = $idServicio !== null ? Servicio::find($idServicio) : null;
+
+        $solicitudes = Solicitud::with([
+            'alumno',
+            'detalles' => function ($query) use ($idServicio) {
+                if ($idServicio !== null) {
+                    $query->where('id_servicio', $idServicio);
+                }
+                $query->with('servicio');
+            },
+        ])
+            ->where('estado', 'PAGADA')
+            ->whereNotNull('fecha_pago')
+            ->whereBetween('fecha_pago', [$inicio, $fin])
+            ->when($idServicio !== null, function ($query) use ($idServicio) {
+                $query->whereHas('detalles', function ($det) use ($idServicio) {
+                    $det->where('id_servicio', $idServicio);
+                });
+            })
+            ->orderBy('fecha_pago', 'asc')
+            ->orderBy('id_solicitud', 'asc')
+            ->get();
+
+        if ($solicitudes->isEmpty()) {
+            return redirect()
+                ->back()
+                ->withErrors([
+                    'reporte_vacio' => 'No se encontraron pagos acreditados entre el '
+                        . $inicio->format('d/m/Y') . ' y el ' . $fin->format('d/m/Y')
+                        . ($servicioFiltrado ? ' para el servicio seleccionado.' : '.'),
+                ], 'reportePdf')
+                ->withInput();
+        }
+
+        // Construir desglose de filas y resumen agrupado por concepto sin duplicar montos
+        $resumenServicios = [];
+        $filasDetalle = [];
+        $totalRecaudado = 0.0;
+        $totalConceptos = 0;
+
+        foreach ($solicitudes as $solicitud) {
+            $detallesAplicables = $solicitud->detalles;
+            $montoSolicitud = $detallesAplicables->isNotEmpty()
+                ? (float) $detallesAplicables->sum('precio_cobrado')
+                : (float) $solicitud->total_pagar;
+
+            $totalRecaudado += $montoSolicitud;
+
+            $conceptosTexto = [];
+            foreach ($detallesAplicables as $detalle) {
+                $totalConceptos++;
+                $claveServicio = $detalle->id_servicio ?? 0;
+                $articulo = $detalle->servicio->articulo ?? 'S/A';
+                $concepto = $detalle->servicio->concepto ?? 'Servicio no disponible';
+                $precio = (float) $detalle->precio_cobrado;
+
+                if (!isset($resumenServicios[$claveServicio])) {
+                    $resumenServicios[$claveServicio] = [
+                        'articulo' => $articulo,
+                        'concepto' => $concepto,
+                        'cantidad' => 0,
+                        'subtotal' => 0.0,
+                    ];
+                }
+
+                $resumenServicios[$claveServicio]['cantidad']++;
+                $resumenServicios[$claveServicio]['subtotal'] += $precio;
+
+                $conceptosTexto[] = [
+                    'articulo' => $articulo,
+                    'concepto' => $concepto,
+                    'precio'   => $precio,
+                ];
+            }
+
+            $nombreAlumno = $solicitud->alumno
+                ? trim(implode(' ', array_filter([
+                    $solicitud->alumno->apellido_paterno,
+                    $solicitud->alumno->apellido_materno,
+                    $solicitud->alumno->nombres,
+                ])))
+                : 'Alumno no disponible';
+
+            $filasDetalle[] = [
+                'folio'      => $solicitud->folio,
+                'fecha_pago' => $solicitud->fecha_pago,
+                'matricula'  => $solicitud->alumno->matricula ?? 'N/D',
+                'alumno'     => $nombreAlumno,
+                'conceptos'  => $conceptosTexto,
+                'total'      => $montoSolicitud,
+            ];
+        }
+
+        usort($resumenServicios, static fn (array $a, array $b): int => $b['subtotal'] <=> $a['subtotal']);
+
+        $periodoActual = trim((string) (DB::table('configuraciones')->where('clave', 'periodo_actual')->value('valor') ?? ''));
+        $emitidoPor = Auth::user()->nombre ?? 'Administrador';
+
+        $pdf = Pdf::loadView('admin.pagos.reporte_ingresos_pdf', [
+            'inicio'           => $inicio,
+            'fin'              => $fin,
+            'diasCalendario'   => $diasCalendario,
+            'servicioFiltrado' => $servicioFiltrado,
+            'periodoActual'    => $periodoActual,
+            'emitidoPor'       => $emitidoPor,
+            'fechaEmision'     => now(),
+            'totalRecaudado'   => round($totalRecaudado, 2),
+            'totalSolicitudes' => count($filasDetalle),
+            'totalConceptos'   => $totalConceptos,
+            'resumenServicios' => $resumenServicios,
+            'filasDetalle'     => $filasDetalle,
+        ])->setPaper('letter', 'landscape');
+
+        $sufijoServicio = $servicioFiltrado ? '_srv' . $servicioFiltrado->id_servicio : '';
+        $nombreArchivo = 'reporte_ingresos_'
+            . $inicio->format('Ymd')
+            . '_a_'
+            . $fin->format('Ymd')
+            . $sufijoServicio
+            . '.pdf';
+
+        return $pdf->download($nombreArchivo);
     }
 
     // ==========================================

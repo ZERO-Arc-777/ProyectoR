@@ -185,7 +185,7 @@
                 </a>
 
                 <a href="{{ route('admin.horarios') }}" class="admin-nav">
-                    <i class="bi bi-calendar3-week-fill"></i> 
+                    <i class="bi bi-calendar3-week-fill"></i>
                     Horarios
                 </a>
 
@@ -265,9 +265,31 @@
 
             {{-- ALERTAS --}}
             @if(session('success'))
-                <div class="alert alert-success fw-bold rounded-3 shadow-sm border-0 mb-4">
-                    <i class="bi bi-check-circle-fill me-2"></i>
-                    {{ session('success') }}
+                <div class="alert alert-success rounded-3 shadow-sm border-0 mb-4">
+                    <div class="fw-bold">
+                        <i class="bi bi-check-circle-fill me-2"></i>
+                        {{ session('success') }}
+                    </div>
+
+                    @if(session('ciclo_cerrado_respaldo'))
+                        <div class="mt-3 pt-2 border-top border-success border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span class="small fw-normal text-success-emphasis" id="textoRespaldoPostCierre">
+                                <i class="bi bi-archive-fill me-1"></i>
+                                <strong>Respaldo histórico opcional:</strong> guarda la copia definitiva del ciclo <strong>{{ session('ciclo_cerrado_respaldo') }}</strong> ya cerrado antes de iniciar el siguiente periodo.
+                            </span>
+                            <form action="{{ route('admin.respaldo.descargar') }}"
+                                  method="POST"
+                                  class="m-0 js-form-respaldo-periodo"
+                                  data-feedback-target="textoRespaldoPostCierre"
+                                  data-feedback-msg="Respaldo histórico descargado correctamente. Ya cuentas con el archivo definitivo del ciclo cerrado.">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-bold">
+                                    <i class="bi bi-database-down me-1"></i>
+                                    <span>Descargar respaldo histórico (.sql)</span>
+                                </button>
+                            </form>
+                        </div>
+                    @endif
                 </div>
             @endif
 
@@ -691,7 +713,7 @@
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body">
+            <div class="modal-body text-dark">
                 <p class="mb-2">
                     Se renombrará el periodo vigente en configuraciones, asignaciones, calificaciones y documentos:
                 </p>
@@ -726,7 +748,7 @@
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body">
+            <div class="modal-body text-dark">
                 <p class="mb-2">
                     Estás a punto de cerrar definitivamente el periodo <strong>{{ $periodoActual }}</strong>. Se aplicarán los siguientes movimientos irreversibles:
                 </p>
@@ -735,6 +757,38 @@
                     <li><strong>{{ count($analisis['alumnosEgresados']) }}</strong> alumno(s) de 6° pasarán a estado <strong>EGRESADO</strong>.</li>
                     <li><strong>{{ count($analisis['candidatosBaja']) }}</strong> alumno(s) pasarán a estado <strong>BAJA</strong> por reprobar Evaluación Final.</li>
                 </ul>
+
+                {{-- RESPALDO PREVENTIVO PREVIO AL CIERRE --}}
+                <div id="boxRespaldoPreCierre"
+                     class="alert alert-warning border-0 rounded-3 p-3 mb-3 text-dark"
+                     style="border-left: 4px solid #ffc107 !important;">
+                    <div class="fw-bold small mb-1">
+                        <i class="bi bi-database-exclamation me-1"></i>
+                        Respaldo preventivo recomendado antes de cerrar
+                    </div>
+                    <p class="small mb-2" id="textoRespaldoPreCierre">
+                        @if($ultimoRespaldoFecha)
+                            Último respaldo registrado: <strong>{{ $ultimoRespaldoFecha->format('d/m/Y H:i') }}</strong>
+                            ({{ $diasDesdeRespaldo === 0 ? 'hoy' : "hace {$diasDesdeRespaldo} día(s)" }}).
+                            Descarga una copia previa por si necesitas revertir algún dato después del cierre.
+                        @else
+                            Aún <strong>no existe ningún respaldo</strong> registrado. Se recomienda descargar una copia de seguridad antes de aplicar los cambios masivos del cierre.
+                        @endif
+                    </p>
+                    <form action="{{ route('admin.respaldo.descargar') }}"
+                          method="POST"
+                          class="m-0 js-form-respaldo-periodo"
+                          data-box-target="boxRespaldoPreCierre"
+                          data-feedback-target="textoRespaldoPreCierre"
+                          data-feedback-msg="Respaldo previo generado correctamente. Ya puedes cerrar el ciclo con seguridad.">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold">
+                            <i class="bi bi-database-down me-1"></i>
+                            <span>Descargar respaldo previo (.sql)</span>
+                        </button>
+                    </form>
+                </div>
+
                 <p class="small text-muted mb-0">
                     Las actas de los docentes quedarán en solo lectura y podrás abrir el siguiente ciclo escolar.
                 </p>
@@ -775,6 +829,45 @@
                 formCorregir.submit();
             });
         }
+
+        // Estado visual al descargar respaldo previo o posterior al cierre
+        document.querySelectorAll('.js-form-respaldo-periodo').forEach(function (form) {
+            form.addEventListener('submit', function () {
+                const btn = form.querySelector('button[type="submit"]');
+                const span = btn ? btn.querySelector('span') : null;
+                const textoOriginal = span ? span.textContent : '';
+
+                if (btn && span) {
+                    btn.disabled = true;
+                    span.textContent = 'Generando...';
+
+                    setTimeout(function () {
+                        btn.disabled = false;
+                        span.textContent = textoOriginal;
+                    }, 3000);
+                }
+
+                const boxId = form.dataset.boxTarget;
+                const feedbackId = form.dataset.feedbackTarget;
+                const feedbackMsg = form.dataset.feedbackMsg;
+
+                if (boxId) {
+                    const box = document.getElementById(boxId);
+                    if (box) {
+                        box.classList.remove('alert-warning');
+                        box.classList.add('alert-success');
+                        box.style.borderLeft = '4px solid #198754';
+                    }
+                }
+
+                if (feedbackId && feedbackMsg) {
+                    const feedbackEl = document.getElementById(feedbackId);
+                    if (feedbackEl) {
+                        feedbackEl.textContent = feedbackMsg;
+                    }
+                }
+            });
+        });
     });
 </script>
 
