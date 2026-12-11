@@ -116,6 +116,16 @@
         color: #ffffff;
     }
 
+    .filter-pill-warning {
+        border-color: #ffc107;
+        color: #997404;
+    }
+    .filter-pill-warning:hover,
+    .filter-pill-warning.active {
+        background-color: #ffc107;
+        color: #212529;
+    }
+
     .filter-pill-danger {
         border-color: #dc3545;
         color: #dc3545;
@@ -267,14 +277,21 @@
                                class="filter-pill filter-pill-success shadow-sm {{ $estadoActual === 'ACTIVO' ? 'active' : '' }}"
                                title="Filtrar por Docentes Activos">
                                 <i class="bi bi-check-circle-fill"></i>
-                                Activos
+                                Activo
                             </a>
 
                             <a href="{{ $construirUrlFiltro($estadoActual === 'INACTIVO' ? null : 'INACTIVO') }}"
-                               class="filter-pill filter-pill-danger shadow-sm {{ $estadoActual === 'INACTIVO' ? 'active' : '' }}"
+                               class="filter-pill filter-pill-warning shadow-sm {{ $estadoActual === 'INACTIVO' ? 'active' : '' }}"
                                title="Filtrar por Docentes Inactivos">
+                                <i class="bi bi-exclamation-circle-fill"></i>
+                                Inactivo
+                            </a>
+
+                            <a href="{{ $construirUrlFiltro($estadoActual === 'BAJA' ? null : 'BAJA') }}"
+                               class="filter-pill filter-pill-danger shadow-sm {{ $estadoActual === 'BAJA' ? 'active' : '' }}"
+                               title="Filtrar por Docentes en Baja">
                                 <i class="bi bi-x-circle-fill"></i>
-                                Inactivos
+                                Baja
                             </a>
                         </div>
 

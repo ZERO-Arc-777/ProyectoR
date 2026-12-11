@@ -15,7 +15,7 @@ class AlumnoController
     {
         $datos = $request->validate([
             'buscar' => ['nullable', 'string', 'max:100'],
-            'estado' => ['nullable', 'string', Rule::in(['ACTIVO', 'INACTIVO', 'BAJA', 'EGRESADO'])],
+            'estado' => ['nullable', 'string', Rule::in(['ACTIVO', 'BAJA', 'EGRESADO'])],
         ]);
 
         $buscar = trim($datos['buscar'] ?? '');
@@ -32,11 +32,7 @@ class AlumnoController
                 });
             })
             ->when($estado !== null, function ($query) use ($estado) {
-                if ($estado === 'INACTIVO') {
-                    $query->where('estado', '!=', 'ACTIVO');
-                } else {
-                    $query->where('estado', $estado);
-                }
+                $query->where('estado', $estado);
             })
             ->orderBy('matricula', 'desc')
             ->paginate(10)

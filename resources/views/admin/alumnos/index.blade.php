@@ -126,6 +126,16 @@
         background-color: #dc3545;
         color: #ffffff;
     }
+
+    .filter-pill-dark {
+        border-color: #212529;
+        color: #212529;
+    }
+    .filter-pill-dark:hover,
+    .filter-pill-dark.active {
+        background-color: #212529;
+        color: #ffffff;
+    }
 </style>
 
 <div class="container-fluid admin-panel">
@@ -268,14 +278,21 @@
                                class="filter-pill filter-pill-success shadow-sm {{ $estadoActual === 'ACTIVO' ? 'active' : '' }}"
                                title="Filtrar por Alumnos Activos">
                                 <i class="bi bi-check-circle-fill"></i>
-                                Activos
+                                Activo
                             </a>
 
-                            <a href="{{ $construirUrlFiltro($estadoActual === 'INACTIVO' ? null : 'INACTIVO') }}"
-                               class="filter-pill filter-pill-danger shadow-sm {{ $estadoActual === 'INACTIVO' ? 'active' : '' }}"
-                               title="Filtrar por Alumnos en Baja o Egresados">
+                            <a href="{{ $construirUrlFiltro($estadoActual === 'BAJA' ? null : 'BAJA') }}"
+                               class="filter-pill filter-pill-danger shadow-sm {{ $estadoActual === 'BAJA' ? 'active' : '' }}"
+                               title="Filtrar por Alumnos en Baja">
                                 <i class="bi bi-x-circle-fill"></i>
-                                Inactivos
+                                Baja
+                            </a>
+
+                            <a href="{{ $construirUrlFiltro($estadoActual === 'EGRESADO' ? null : 'EGRESADO') }}"
+                               class="filter-pill filter-pill-dark shadow-sm {{ $estadoActual === 'EGRESADO' ? 'active' : '' }}"
+                               title="Filtrar por Alumnos Egresados">
+                                <i class="bi bi-mortarboard-fill"></i>
+                                Egresado
                             </a>
                         </div>
 
@@ -346,7 +363,7 @@
                                                     <i class="bi bi-check-circle-fill me-1"></i> Activo
                                                 </span>
                                             @elseif($alumno->estado == 'EGRESADO')
-                                                <span class="badge bg-primary px-3 py-2 rounded-pill">
+                                                <span class="badge bg-dark px-3 py-2 rounded-pill">
                                                     <i class="bi bi-mortarboard-fill me-1"></i> Egresado
                                                 </span>
                                             @else
